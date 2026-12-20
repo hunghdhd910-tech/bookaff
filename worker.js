@@ -7,6 +7,15 @@ const CRITERIA = {
   koc: { gui_mau: 'Gửi mẫu đúng hẹn', dung_mo_ta: 'Sản phẩm đúng mô tả', hoa_hong: 'Hoa hồng đúng cam kết', ho_tro: 'Hỗ trợ & giao tiếp' },
 };
 const UNLOCK_COST = 2;
+const PIPELINE = [
+  { key: 'agreed', label: 'Đã chốt hợp tác' },
+  { key: 'sample_sent', label: 'Đã gửi mẫu' },
+  { key: 'draft_submitted', label: 'KOC nộp draft' },
+  { key: 'revision', label: 'Shop góp ý / sửa' },
+  { key: 'published', label: 'Đã đăng video/live' },
+  { key: 'completed', label: 'Hoàn thành' },
+];
+const PIPELINE_KEYS = PIPELINE.map(x => x.key);
 
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...extraHeaders } });
@@ -37,6 +46,38 @@ function publicUser(u, extra = {}) {
 function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function safeUrl(u) { const v = String(u || '').trim(); return /^https?:\/\//i.test(v) ? v : ''; }
 function clamp(v, min, max) { const n = +v || 0; return Math.min(Math.max(n, min), max); }
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return hex(buf);
+}
+function isAdminUser(env, u) {
+  if (!u) return false;
+  if (u.is_admin) return true;
+  const list = String(env.ADMIN_EMAILS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  return list.includes(String(u.email || '').toLowerCase());
+}
+async function performanceStats(env, userId) {
+  const r = await env.DB.prepare(`SELECT COUNT(*) AS videos, COALESCE(SUM(views),0) AS views,
+    COALESCE(SUM(orders_count),0) AS orders_count, COALESCE(SUM(gmv),0) AS gmv
+    FROM performance_reports WHERE koc_id=? AND status='confirmed'`).bind(userId).first();
+  const manual = await env.DB.prepare('SELECT COUNT(*) AS n FROM koc_contents WHERE user_id=?').bind(userId).first();
+  return { confirmed_videos: r.videos || 0, confirmed_views: r.views || 0, confirmed_orders: r.orders_count || 0,
+    confirmed_gmv: r.gmv || 0, library_videos: (r.videos || 0) + (manual.n || 0) };
+}
+async function contentLibrary(env, userId) {
+  const manual = await env.DB.prepare('SELECT * FROM koc_contents WHERE user_id=? ORDER BY id DESC').bind(userId).all();
+  const perf = await env.DB.prepare(`SELECT pr.*, COALESCE(p.name, 'Job Live: ' || j.title) AS product_name
+    FROM performance_reports pr JOIN collaborations c ON c.id=pr.collab_id
+    LEFT JOIN products p ON p.id=c.product_id LEFT JOIN live_jobs j ON j.id=c.live_job_id
+    WHERE pr.koc_id=? AND pr.status='confirmed' ORDER BY pr.id DESC`).bind(userId).all();
+  return [
+    ...perf.results.map(r => ({ id: 'perf-' + r.id, title: r.title || r.product_name || 'Video hợp tác', video_url: r.video_url,
+      product_name: r.product_name || '', rights_note: r.content_rights || '', views: r.views, orders_count: r.orders_count,
+      gmv: r.gmv, source: 'Hợp tác đã xác nhận', created_at: r.created_at })),
+    ...manual.results.map(r => ({ id: 'manual-' + r.id, title: r.title || 'Video của KOC', video_url: r.video_url,
+      product_name: r.product_name || '', rights_note: r.rights_note || '', source: 'KOC tự thêm', created_at: r.created_at })),
+  ];
+}
 async function notify(env, userId, type, text, tab) {
   try { await env.DB.prepare('INSERT INTO notifications (user_id,type,text,tab) VALUES (?,?,?,?)').bind(userId, type, text, tab || 'dashboard').run(); } catch (e) {}
 }
@@ -56,7 +97,7 @@ async function favoriteIds(env, viewer, type) {
 async function ratingStats(env, userId) {
   const rows = await env.DB.prepare(
     `SELECT f.ratings, f.want_again FROM feedbacks f
-     WHERE f.to_user=? AND (SELECT COUNT(*) FROM feedbacks f2 WHERE f2.collab_id=f.collab_id) >= 2`
+     WHERE f.to_user=? AND COALESCE(f.hidden,0)=0 AND (SELECT COUNT(*) FROM feedbacks f2 WHERE f2.collab_id=f.collab_id AND COALESCE(f2.hidden,0)=0) >= 2`
   ).bind(userId).all();
   const list = rows.results || [];
   if (!list.length) return { rating: null, feedback_count: 0, want_again_pct: null };
@@ -78,20 +119,24 @@ async function canSeeContact(env, viewer, targetId) {
   ).bind(viewer.id, targetId, targetId, viewer.id).first();
   return !!collab;
 }
-async function decorateUser(env, viewer, u) {
-  const stats = await ratingStats(env, u.id);
-  const see = await canSeeContact(env, viewer, u.id);
+async function decorateUser(env, viewer, u, bulk = null) {
+  const stats = bulk ? (bulk.ratings.get(u.id) || { rating: null, feedback_count: 0, want_again_pct: null }) : await ratingStats(env, u.id);
+  const see = bulk ? bulk.contact.has(u.id) : await canSeeContact(env, viewer, u.id);
   const out = publicUser(u, { ...stats, contact_unlocked: see, avatar_url: u.avatar_key ? '/img/' + u.avatar_key : '', zalo: '' });
   if (see && !u.source_label) out.zalo = u.zalo || '';
-  if (viewer && viewer.id === u.id) { out.email = u.email; out.credits = u.credits; out.zalo = u.zalo || ''; }
-  out.connected = viewer ? await isConnected(env, viewer.id, u.id) : false;
+  if (viewer && viewer.id === u.id) { out.email = u.email; out.credits = u.credits; out.zalo = u.zalo || ''; out.is_admin = isAdminUser(env, u) ? 1 : 0; }
+  out.connected = bulk ? bulk.connected.has(u.id) : (viewer ? await isConnected(env, viewer.id, u.id) : false);
   if (u.role === 'koc') {
-    const pk = await env.DB.prepare('SELECT * FROM koc_packages WHERE user_id=? ORDER BY id').bind(u.id).all();
-    out.packages = pk.results;
+    if (bulk) { out.packages = bulk.packages.get(u.id) || []; out.performance = bulk.performance.get(u.id) || { confirmed_videos: 0, confirmed_views: 0, confirmed_orders: 0, confirmed_gmv: 0, library_videos: 0 }; }
+    else {
+      const pk = await env.DB.prepare('SELECT * FROM koc_packages WHERE user_id=? ORDER BY id').bind(u.id).all();
+      out.packages = pk.results;
+      out.performance = await performanceStats(env, u.id);
+    }
   }
   if (u.role === 'seller') {
-    const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM products WHERE seller_id=?').bind(u.id).first();
-    out.product_count = c.n;
+    if (bulk) out.product_count = bulk.productCounts.get(u.id) || 0;
+    else { const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM products WHERE seller_id=?').bind(u.id).first(); out.product_count = c.n; }
   }
   return out;
 }
@@ -137,7 +182,7 @@ async function api(req, env, url) {
   const body = method === 'GET' ? {} : await req.json().catch(() => ({}));
 
   if (path === '/api/me' && method === 'GET') {
-    return json({ user: me ? await decorateUser(env, me, me) : null, seasons: SEASONS, criteria: CRITERIA, unlock_cost: UNLOCK_COST });
+    return json({ user: me ? await decorateUser(env, me, me) : null, seasons: SEASONS, criteria: CRITERIA, unlock_cost: UNLOCK_COST, pipeline: PIPELINE });
   }
   if (path === '/api/register' && method === 'POST') {
     const { role, name, email, password } = body;
@@ -183,7 +228,7 @@ async function api(req, env, url) {
   if (path === '/api/users' && method === 'GET') {
     const role = url.searchParams.get('role');
     if (!['seller', 'koc'].includes(role)) return err('Thiếu vai trò');
-    let sql = 'SELECT * FROM users WHERE role=?';
+    let sql = 'SELECT * FROM users WHERE role=? AND COALESCE(hidden,0)=0';
     const binds = [role];
     if (url.searchParams.get('accepts_live') === '1') sql += ' AND accepts_live=1';
     const q = (url.searchParams.get('q') || '').trim();
@@ -199,16 +244,59 @@ async function api(req, env, url) {
     sql += ' LIMIT 200';
     const rows = await env.DB.prepare(sql).bind(...binds).all();
     const favs = await favoriteIds(env, me, 'user');
+    // Truy van gop cho ca danh sach (tranh N+1 lam cham trang KOC)
+    const ids = rows.results.map(u => u.id);
+    const bulk = { ratings: new Map(), packages: new Map(), performance: new Map(), productCounts: new Map(), contact: new Set(), connected: new Set() };
+    if (ids.length) {
+      const ph = ids.map(() => '?').join(',');
+      const fbRows = await env.DB.prepare(`SELECT f.to_user, f.ratings, f.want_again FROM feedbacks f
+        WHERE f.to_user IN (${ph}) AND COALESCE(f.hidden,0)=0
+        AND (SELECT COUNT(*) FROM feedbacks f2 WHERE f2.collab_id=f.collab_id AND COALESCE(f2.hidden,0)=0) >= 2`).bind(...ids).all();
+      const agg = new Map();
+      for (const f of fbRows.results) {
+        const vals = Object.values(JSON.parse(f.ratings));
+        const a = agg.get(f.to_user) || { sum: 0, n: 0, again: 0 };
+        a.sum += vals.reduce((x, y) => x + y, 0) / vals.length; a.n++; if (f.want_again) a.again++;
+        agg.set(f.to_user, a);
+      }
+      for (const [uid, a] of agg) bulk.ratings.set(uid, { rating: Math.round((a.sum / a.n) * 10) / 10, feedback_count: a.n, want_again_pct: Math.round((a.again / a.n) * 100) });
+      if (role === 'koc') {
+        const pkRows = await env.DB.prepare(`SELECT * FROM koc_packages WHERE user_id IN (${ph}) ORDER BY id`).bind(...ids).all();
+        for (const pk of pkRows.results) { if (!bulk.packages.has(pk.user_id)) bulk.packages.set(pk.user_id, []); bulk.packages.get(pk.user_id).push(pk); }
+        const perfRows = await env.DB.prepare(`SELECT koc_id, COUNT(*) AS videos, COALESCE(SUM(views),0) AS views,
+          COALESCE(SUM(orders_count),0) AS orders_count, COALESCE(SUM(gmv),0) AS gmv
+          FROM performance_reports WHERE koc_id IN (${ph}) AND status='confirmed' GROUP BY koc_id`).bind(...ids).all();
+        for (const r of perfRows.results) bulk.performance.set(r.koc_id, { confirmed_videos: r.videos, confirmed_views: r.views, confirmed_orders: r.orders_count, confirmed_gmv: r.gmv, library_videos: r.videos });
+        const libRows = await env.DB.prepare(`SELECT user_id, COUNT(*) AS n FROM koc_contents WHERE user_id IN (${ph}) GROUP BY user_id`).bind(...ids).all();
+        for (const r of libRows.results) {
+          const cur = bulk.performance.get(r.user_id) || { confirmed_videos: 0, confirmed_views: 0, confirmed_orders: 0, confirmed_gmv: 0, library_videos: 0 };
+          cur.library_videos += r.n; bulk.performance.set(r.user_id, cur);
+        }
+      } else {
+        const pcRows = await env.DB.prepare(`SELECT seller_id, COUNT(*) AS n FROM products WHERE seller_id IN (${ph}) GROUP BY seller_id`).bind(...ids).all();
+        for (const r of pcRows.results) bulk.productCounts.set(r.seller_id, r.n);
+      }
+      if (me) {
+        bulk.contact.add(me.id); bulk.connected.add(me.id);
+        const unlockRows = await env.DB.prepare('SELECT target_id FROM contact_unlocks WHERE user_id=?').bind(me.id).all();
+        for (const r of unlockRows.results) { bulk.contact.add(r.target_id); bulk.connected.add(r.target_id); }
+        const unlockByRows = await env.DB.prepare('SELECT user_id FROM contact_unlocks WHERE target_id=?').bind(me.id).all();
+        for (const r of unlockByRows.results) bulk.connected.add(r.user_id);
+        const collabRows = await env.DB.prepare('SELECT seller_id, koc_id FROM collaborations WHERE seller_id=? OR koc_id=?').bind(me.id, me.id).all();
+        for (const r of collabRows.results) { const other = r.seller_id === me.id ? r.koc_id : r.seller_id; bulk.contact.add(other); bulk.connected.add(other); }
+      }
+    }
     let users = [];
-    for (const u of rows.results) { const d = await decorateUser(env, me, u); d.is_favorite = favs.has(u.id); users.push(d); }
+    for (const u of rows.results) { const d = await decorateUser(env, me, u, bulk); d.is_favorite = favs.has(u.id); users.push(d); }
     if (sort === 'rating') users.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.feedback_count || 0) - (a.feedback_count || 0));
+    if (sort === 'performance') users.sort((a, b) => ((b.performance || {}).confirmed_orders || 0) - ((a.performance || {}).confirmed_orders || 0) || ((b.performance || {}).confirmed_gmv || 0) - ((a.performance || {}).confirmed_gmv || 0) || ((b.performance || {}).confirmed_videos || 0) - ((a.performance || {}).confirmed_videos || 0));
     const niches = await env.DB.prepare("SELECT DISTINCT niche FROM users WHERE role=? AND niche<>''").bind(role).all();
     return json({ users, niches: niches.results.map(r => r.niche) });
   }
   const userDetailMatch = path.match(/^\/api\/users\/(\d+)$/);
   if (userDetailMatch && method === 'GET') {
     const u = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(+userDetailMatch[1]).first();
-    if (!u) return err('Không tìm thấy hồ sơ', 404);
+    if (!u || u.hidden) return err('Không tìm thấy hồ sơ', 404);
     const d = await decorateUser(env, me, u);
     d.is_favorite = (await favoriteIds(env, me, 'user')).has(u.id);
     let products = [], jobs = [];
@@ -216,16 +304,16 @@ async function api(req, env, url) {
       products = (await env.DB.prepare('SELECT * FROM products WHERE seller_id=? ORDER BY id DESC').bind(u.id).all()).results;
       jobs = (await env.DB.prepare('SELECT * FROM live_jobs WHERE seller_id=? ORDER BY id DESC').bind(u.id).all()).results;
     }
-    return json({ user: d, products, jobs, stats: await ratingStats(env, u.id) });
+    return json({ user: d, products, jobs, stats: await ratingStats(env, u.id), contents: u.role === 'koc' ? await contentLibrary(env, u.id) : [], performance: u.role === 'koc' ? await performanceStats(env, u.id) : null });
   }
   if (path === '/api/stats' && method === 'GET') {
     const r = await env.DB.prepare(`SELECT
-      (SELECT COUNT(*) FROM users WHERE role='koc') AS koc,
+      (SELECT COUNT(*) FROM users WHERE role='koc' AND COALESCE(hidden,0)=0) AS koc,
       (SELECT COUNT(*) FROM users WHERE role='seller' AND (source_label='' OR source_label IS NULL)) AS sellers,
       (SELECT COUNT(*) FROM products WHERE status='open') AS products,
       (SELECT COUNT(*) FROM live_jobs WHERE status='open') AS live_jobs,
       (SELECT COUNT(*) FROM collaborations) AS collaborations,
-      (SELECT COUNT(*) FROM users WHERE role='koc' AND accepts_live=1) AS koc_live`).first();
+      (SELECT COUNT(*) FROM users WHERE role='koc' AND accepts_live=1 AND COALESCE(hidden,0)=0) AS koc_live`).first();
     return json({ stats: r });
   }
   if (path === '/api/unlock' && method === 'POST') {
@@ -415,8 +503,11 @@ async function api(req, env, url) {
       const mine = fbs.results.find(f => f.from_user === me.id) || null;
       const theirs = fbs.results.find(f => f.from_user !== me.id) || null;
       const both = !!(mine && theirs);
+      const events = await env.DB.prepare(`SELECT e.*, u.name AS actor_name FROM collaboration_events e JOIN users u ON u.id=e.actor_id WHERE e.collab_id=? ORDER BY e.id ASC`).bind(c.id).all();
+      const perfReports = await env.DB.prepare('SELECT * FROM performance_reports WHERE collab_id=? ORDER BY id DESC').bind(c.id).all();
       out.collaborations.push({
-        ...c, partner: await decorateUser(env, me, partner),
+        ...c, pipeline_stage: c.pipeline_stage || 'agreed', events: events.results, performance_reports: perfReports.results,
+        partner: await decorateUser(env, me, partner),
         both_done: !!(c.seller_done && c.koc_done),
         my_feedback: mine ? { ...mine, ratings: JSON.parse(mine.ratings) } : null,
         partner_feedback: both ? { ...theirs, ratings: JSON.parse(theirs.ratings) } : null,
@@ -427,7 +518,7 @@ async function api(req, env, url) {
     const myStats = await ratingStats(env, me.id);
     const collabCount = await env.DB.prepare('SELECT COUNT(*) AS n FROM collaborations WHERE seller_id=? OR koc_id=?').bind(me.id, me.id).first();
     const unread = await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id=? AND read_at IS NULL').bind(me.id).first();
-    out.stats = { ...myStats, collaborations: collabCount.n, credits: me.credits, unread_notifications: unread.n };
+    out.stats = { ...myStats, collaborations: collabCount.n, credits: me.credits, unread_notifications: unread.n, performance: me.role === 'koc' ? await performanceStats(env, me.id) : null };
     const favRows = await env.DB.prepare('SELECT * FROM favorites WHERE user_id=? ORDER BY id DESC').bind(me.id).all();
     out.favorites = [];
     for (const f of favRows.results) {
@@ -532,7 +623,7 @@ async function api(req, env, url) {
       `SELECT f.*, u.name AS from_name, u.role AS from_role, COALESCE(p.name, 'Job Live: ' || j.title) AS product_name
        FROM feedbacks f JOIN users u ON u.id=f.from_user
        JOIN collaborations c ON c.id=f.collab_id LEFT JOIN products p ON p.id=c.product_id LEFT JOIN live_jobs j ON j.id=c.live_job_id
-       WHERE f.to_user=? AND (SELECT COUNT(*) FROM feedbacks f2 WHERE f2.collab_id=f.collab_id) >= 2
+       WHERE f.to_user=? AND COALESCE(f.hidden,0)=0 AND (SELECT COUNT(*) FROM feedbacks f2 WHERE f2.collab_id=f.collab_id AND COALESCE(f2.hidden,0)=0) >= 2
        ORDER BY f.id DESC`
     ).bind(userId).all();
     const feedbacks = rows.results.map(f => {
@@ -721,8 +812,8 @@ async function api(req, env, url) {
       let niche = me.niche || '';
       if (pid) { const pr = await env.DB.prepare('SELECT category FROM products WHERE id=? AND seller_id=?').bind(pid, me.id).first(); if (pr) niche = pr.category || niche; }
       const first = String(niche).split(/[,/]/)[0].trim();
-      let rows = first ? await env.DB.prepare("SELECT * FROM users WHERE role='koc' AND niche LIKE ? ORDER BY followers DESC LIMIT 12").bind('%' + first + '%').all() : { results: [] };
-      if (!rows.results.length) rows = await env.DB.prepare("SELECT * FROM users WHERE role='koc' ORDER BY followers DESC LIMIT 12").all();
+      let rows = first ? await env.DB.prepare("SELECT * FROM users WHERE role='koc' AND COALESCE(hidden,0)=0 AND niche LIKE ? ORDER BY followers DESC LIMIT 12").bind('%' + first + '%').all() : { results: [] };
+      if (!rows.results.length) rows = await env.DB.prepare("SELECT * FROM users WHERE role='koc' AND COALESCE(hidden,0)=0 ORDER BY followers DESC LIMIT 12").all();
       const kocs = [];
       for (const u of rows.results) kocs.push(await decorateUser(env, me, u));
       return json({ kocs, based_on: first || 'follower cao' });
@@ -734,6 +825,217 @@ async function api(req, env, url) {
     if (!jobs.results.length) jobs = await env.DB.prepare("SELECT j.*, u.name AS seller_name FROM live_jobs j JOIN users u ON u.id=j.seller_id WHERE j.status='open' ORDER BY j.id DESC LIMIT 12").all();
     return json({ products: prods.results, jobs: jobs.results, based_on: first || 'hoa hồng cao' });
   }
+  // ---------- Đợt 2: pipeline, hiệu quả, thư viện nội dung, admin ----------
+  const stageMatch = path.match(/^\/api\/collaborations\/(\d+)\/stage$/);
+  if (stageMatch && method === 'POST') {
+    if (!me) return err('Chưa đăng nhập', 401);
+    const c = await env.DB.prepare('SELECT * FROM collaborations WHERE id=?').bind(+stageMatch[1]).first();
+    if (!c || (c.seller_id !== me.id && c.koc_id !== me.id)) return err('Không tìm thấy hợp tác', 404);
+    const stage = String(body.stage || '');
+    if (!PIPELINE_KEYS.includes(stage)) return err('Trạng thái không hợp lệ');
+    const roleStages = me.role === 'seller' ? ['agreed','sample_sent','revision','completed'] : ['agreed','draft_submitted','published','completed'];
+    if (!roleStages.includes(stage)) return err(me.role === 'seller' ? 'Trạng thái này do KOC cập nhật' : 'Trạng thái này do nhà bán hàng cập nhật', 403);
+    const cur = PIPELINE_KEYS.indexOf(c.pipeline_stage || 'agreed');
+    const next = PIPELINE_KEYS.indexOf(stage);
+    const isRevisionLoop = (stage === 'revision' && (c.pipeline_stage === 'draft_submitted' || c.pipeline_stage === 'published')) ||
+      (stage === 'draft_submitted' && c.pipeline_stage === 'revision');
+    if (next < cur && !isRevisionLoop) return err('Không quay lại trạng thái trước (trừ vòng góp ý/sửa draft)');
+    const note = String(body.note || '').slice(0, 1000);
+    const rights = String(body.content_rights || '').slice(0, 500);
+    await env.DB.prepare('UPDATE collaborations SET pipeline_stage=?, pipeline_note=?, content_rights=CASE WHEN ?<>? THEN ? ELSE content_rights END, updated_at=datetime(\'now\') WHERE id=?')
+      .bind(stage, note, rights, '', rights, c.id).run();
+    if (stage === 'completed') {
+      const col = me.role === 'seller' ? 'seller_done' : 'koc_done';
+      await env.DB.prepare('UPDATE collaborations SET ' + col + '=1 WHERE id=?').bind(c.id).run();
+    }
+    await env.DB.prepare('INSERT INTO collaboration_events (collab_id,actor_id,stage,note) VALUES (?,?,?,?)').bind(c.id, me.id, stage, note).run();
+    const partnerId = me.role === 'seller' ? c.koc_id : c.seller_id;
+    const label = (PIPELINE.find(x => x.key === stage) || {}).label || stage;
+    await notify(env, partnerId, 'pipeline', me.name + ' đã cập nhật hợp tác: ' + label + (note ? ' — ' + note : ''), 'dashboard');
+    return json({ ok: true, stage });
+  }
+  const perfMatch = path.match(/^\/api\/collaborations\/(\d+)\/performance$/);
+  if (perfMatch && method === 'POST') {
+    if (!me || me.role !== 'koc') return err('Chỉ KOC mới nộp báo cáo hiệu quả', 403);
+    const c = await env.DB.prepare('SELECT * FROM collaborations WHERE id=?').bind(+perfMatch[1]).first();
+    if (!c || c.koc_id !== me.id) return err('Không tìm thấy hợp tác của bạn', 404);
+    const videoUrl = safeUrl(body.video_url);
+    if (!videoUrl) return err('Cần link video hợp lệ (http/https)');
+    try {
+      const r = await env.DB.prepare(`INSERT INTO performance_reports (collab_id,koc_id,seller_id,video_url,title,views,orders_count,gmv,note,content_rights)
+        VALUES (?,?,?,?,?,?,?,?,?,?)`).bind(c.id, me.id, c.seller_id, videoUrl, String(body.title || '').slice(0,200),
+        clamp(body.views,0,1e12), clamp(body.orders_count,0,1e9), clamp(body.gmv,0,1e12),
+        String(body.note || '').slice(0,1000), String(body.content_rights || c.content_rights || '').slice(0,500)).run();
+      await notify(env, c.seller_id, 'performance', me.name + ' đã nộp báo cáo hiệu quả (link video, views, đơn tự khai). Hãy xác nhận trong Khu vực của tôi.', 'dashboard');
+      return json({ ok: true, id: r.meta.last_row_id });
+    } catch (e) { return err('Link video này đã được nộp cho hợp tác này rồi'); }
+  }
+  const perfDecideMatch = path.match(/^\/api\/performance\/(\d+)\/(confirm|reject)$/);
+  if (perfDecideMatch && method === 'POST') {
+    if (!me || me.role !== 'seller') return err('Chỉ nhà bán hàng mới xác nhận hiệu quả', 403);
+    const pr = await env.DB.prepare('SELECT * FROM performance_reports WHERE id=?').bind(+perfDecideMatch[1]).first();
+    if (!pr || pr.seller_id !== me.id) return err('Không tìm thấy báo cáo hiệu quả', 404);
+    if (pr.status !== 'pending') return err('Báo cáo đã được xử lý');
+    const status = perfDecideMatch[2] === 'confirm' ? 'confirmed' : 'rejected';
+    await env.DB.prepare('UPDATE performance_reports SET status=?, reviewed_at=datetime(\'now\') WHERE id=?').bind(status, pr.id).run();
+    await notify(env, pr.koc_id, 'performance_' + status, status === 'confirmed'
+      ? 'Nhà bán hàng đã xác nhận báo cáo hiệu quả của bạn. Số liệu đã hiện trên hồ sơ KOC.'
+      : 'Nhà bán hàng chưa xác nhận báo cáo hiệu quả của bạn. Hãy trao đổi thêm trong Tin nhắn.', 'dashboard');
+    return json({ ok: true, status });
+  }
+  if (path === '/api/contents' && method === 'POST') {
+    if (!me || me.role !== 'koc') return err('Chỉ KOC mới thêm video vào thư viện', 403);
+    const videoUrl = safeUrl(body.video_url);
+    if (!videoUrl) return err('Cần link video hợp lệ (http/https)');
+    const cnt = await env.DB.prepare('SELECT COUNT(*) AS n FROM koc_contents WHERE user_id=?').bind(me.id).first();
+    if (cnt.n >= 50) return err('Thư viện tối đa 50 video tự thêm');
+    try {
+      const r = await env.DB.prepare('INSERT INTO koc_contents (user_id,title,video_url,product_name,rights_note) VALUES (?,?,?,?,?)')
+        .bind(me.id, String(body.title || '').slice(0,200), videoUrl, String(body.product_name || '').slice(0,200), String(body.rights_note || '').slice(0,500)).run();
+      return json({ ok: true, id: r.meta.last_row_id });
+    } catch (e) { return err('Link video này đã có trong thư viện'); }
+  }
+  const contentDelMatch = path.match(/^\/api\/contents\/(\d+)\/delete$/);
+  if (contentDelMatch && method === 'POST') {
+    if (!me) return err('Chưa đăng nhập', 401);
+    await env.DB.prepare('DELETE FROM koc_contents WHERE id=? AND user_id=?').bind(+contentDelMatch[1], me.id).run();
+    return json({ ok: true });
+  }
+  if (path === '/api/admin/activate' && method === 'POST') {
+    if (!me) return err('Hãy đăng nhập tài khoản của bạn trước khi kích hoạt admin', 401);
+    if (isAdminUser(env, me)) return json({ ok: true, note: 'Tài khoản của bạn đã là admin.' });
+    const existing = await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE is_admin=1').first();
+    if (existing.n > 0) return err('Admin đã được kích hoạt trước đó. Mã dùng 1 lần không còn hiệu lực.', 403);
+    const setting = await env.DB.prepare("SELECT value FROM app_settings WHERE key='admin_claim_code_hash'").first();
+    const code = String(body.code || '').trim();
+    if (!setting || !code || (await sha256Hex(code)) !== setting.value) return err('Mã kích hoạt admin không đúng', 403);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET is_admin=1, verified=1 WHERE id=?').bind(me.id),
+      env.DB.prepare("INSERT INTO app_settings (key,value) VALUES ('admin_activated_by',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')").bind(String(me.id)),
+    ]);
+    return json({ ok: true, note: 'Đã kích hoạt quyền admin cho tài khoản của bạn. Tab Quản trị đã mở.' });
+  }
+  if (path.startsWith('/api/admin/')) {
+    if (!me || !isAdminUser(env, me)) return err('Chỉ quản trị viên BookAff', 403);
+    if (path === '/api/admin/overview' && method === 'GET') {
+      const stats = await env.DB.prepare(`SELECT
+        (SELECT COUNT(*) FROM users WHERE role='koc' AND COALESCE(hidden,0)=0) AS koc,
+        (SELECT COUNT(*) FROM users WHERE role='seller' AND COALESCE(hidden,0)=0) AS sellers,
+        (SELECT COUNT(*) FROM users WHERE source_label<>'') AS community_users,
+        (SELECT COUNT(*) FROM products) AS products,
+        (SELECT COUNT(*) FROM live_jobs) AS live_jobs,
+        (SELECT COUNT(*) FROM collaborations) AS collaborations,
+        (SELECT COUNT(*) FROM feedbacks WHERE COALESCE(hidden,0)=0) AS feedbacks,
+        (SELECT COUNT(*) FROM performance_reports WHERE status='confirmed') AS confirmed_reports,
+        (SELECT COUNT(*) FROM claim_requests WHERE status='pending') AS pending_claims,
+        (SELECT COUNT(*) FROM refund_requests WHERE status='pending') AS pending_refunds,
+        (SELECT COUNT(*) FROM content_reports WHERE status='pending') AS pending_content_reports,
+        (SELECT COUNT(*) FROM reports WHERE status='pending') AS pending_feedback_reports`).first();
+      const claims = await env.DB.prepare(`SELECT c.*, u.name AS user_name, u.email AS user_email, u.tiktok AS user_tiktok,
+        cu.name AS community_name, cu.tiktok AS community_tiktok, cu.source_url, cu.source_label
+        FROM claim_requests c JOIN users u ON u.id=c.user_id JOIN users cu ON cu.id=c.community_user_id ORDER BY c.id DESC LIMIT 100`).all();
+      const refunds = await env.DB.prepare(`SELECT r.*, u.name AS user_name, u.email AS user_email, t.name AS target_name
+        FROM refund_requests r JOIN users u ON u.id=r.user_id JOIN users t ON t.id=r.target_id ORDER BY r.id DESC LIMIT 100`).all();
+      const contentReports = await env.DB.prepare(`SELECT r.*, u.name AS reporter_name FROM content_reports r
+        JOIN users u ON u.id=r.reporter_id ORDER BY r.id DESC LIMIT 100`).all();
+      const feedbackReports = await env.DB.prepare(`SELECT r.*, u.name AS reporter_name, f.comment AS feedback_comment
+        FROM reports r JOIN users u ON u.id=r.reporter_id JOIN feedbacks f ON f.id=r.feedback_id ORDER BY r.id DESC LIMIT 100`).all();
+      const users = await env.DB.prepare(`SELECT id,role,name,email,tiktok,niche,followers,verified,is_admin,hidden,source_label,created_at
+        FROM users ORDER BY id DESC LIMIT 100`).all();
+      return json({ stats, claims: claims.results, refunds: refunds.results,
+        content_reports: contentReports.results, feedback_reports: feedbackReports.results, users: users.results });
+    }
+    const claimDecide = path.match(/^\/api\/admin\/claims\/(\d+)\/(approve|reject)$/);
+    if (claimDecide && method === 'POST') {
+      const claim = await env.DB.prepare('SELECT * FROM claim_requests WHERE id=?').bind(+claimDecide[1]).first();
+      if (!claim) return err('Không tìm thấy yêu cầu nhận hồ sơ', 404);
+      if (claim.status !== 'pending') return err('Yêu cầu đã được xử lý');
+      const note = String(body.admin_note || '').slice(0, 500);
+      if (claimDecide[2] === 'reject') {
+        await env.DB.prepare("UPDATE claim_requests SET status='rejected', admin_note=?, reviewed_at=datetime('now') WHERE id=?").bind(note, claim.id).run();
+        await notify(env, claim.user_id, 'claim_rejected', 'Yêu cầu nhận hồ sơ cộng đồng chưa được duyệt. ' + note, 'dashboard');
+        return json({ ok: true });
+      }
+      const claimant = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(claim.user_id).first();
+      const community = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(claim.community_user_id).first();
+      if (!claimant || !community || !community.source_label) return err('Hồ sơ không còn hợp lệ để gộp', 404);
+      const mergedBio = [claimant.bio, community.bio].filter(Boolean).join('\n');
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE users SET niche=CASE WHEN niche='' THEN ? ELSE niche END,
+          tiktok=CASE WHEN tiktok='' THEN ? ELSE tiktok END,
+          followers=MAX(followers,?), avg_views=MAX(avg_views,?), gmv=MAX(gmv,?),
+          accepts_live=MAX(accepts_live,?), bio=?, verified=1,
+          community_source_url=?, community_source_label=?, claimed_community_id=? WHERE id=?`)
+          .bind(community.niche || '', community.tiktok || '', community.followers || 0, community.avg_views || 0,
+            community.gmv || 0, community.accepts_live || 0, mergedBio.slice(0, 2000),
+            community.source_url || '', community.source_label || '', community.id, claimant.id),
+        env.DB.prepare('UPDATE users SET hidden=1 WHERE id=?').bind(community.id),
+        env.DB.prepare("UPDATE claim_requests SET status='approved', admin_note=?, reviewed_at=datetime('now') WHERE id=?").bind(note, claim.id),
+        env.DB.prepare("UPDATE claim_requests SET status='rejected', admin_note='Hồ sơ đã được gộp cho chủ kênh đã xác minh', reviewed_at=datetime('now') WHERE community_user_id=? AND id<>? AND status='pending'").bind(community.id, claim.id),
+      ]);
+      await notify(env, claim.user_id, 'claim_approved', 'Đã duyệt nhận hồ sơ cộng đồng: hồ sơ đã gộp vào tài khoản của bạn và được cấp badge xác thực.', 'dashboard');
+      return json({ ok: true });
+    }
+    const refundDecide = path.match(/^\/api\/admin\/refunds\/(\d+)\/(approve|reject)$/);
+    if (refundDecide && method === 'POST') {
+      const rq = await env.DB.prepare('SELECT * FROM refund_requests WHERE id=?').bind(+refundDecide[1]).first();
+      if (!rq) return err('Không tìm thấy yêu cầu hoàn credit', 404);
+      if (rq.status !== 'pending') return err('Yêu cầu đã được xử lý');
+      const note = String(body.admin_note || '').slice(0, 500);
+      if (refundDecide[2] === 'approve') {
+        await env.DB.batch([
+          env.DB.prepare('UPDATE users SET credits=credits+? WHERE id=?').bind(UNLOCK_COST, rq.user_id),
+          env.DB.prepare('DELETE FROM contact_unlocks WHERE user_id=? AND target_id=?').bind(rq.user_id, rq.target_id),
+          env.DB.prepare("UPDATE refund_requests SET status='approved', admin_note=?, reviewed_at=datetime('now') WHERE id=?").bind(note, rq.id),
+        ]);
+        await notify(env, rq.user_id, 'refund_approved', 'Đã hoàn ' + UNLOCK_COST + ' credit test và đóng quyền xem liên hệ đó.', 'dashboard');
+      } else {
+        await env.DB.prepare("UPDATE refund_requests SET status='rejected', admin_note=?, reviewed_at=datetime('now') WHERE id=?").bind(note, rq.id).run();
+        await notify(env, rq.user_id, 'refund_rejected', 'Yêu cầu hoàn credit chưa được duyệt. ' + note, 'dashboard');
+      }
+      return json({ ok: true });
+    }
+    const crDecide = path.match(/^\/api\/admin\/content-reports\/(\d+)\/(resolve|dismiss)$/);
+    if (crDecide && method === 'POST') {
+      const r = await env.DB.prepare('SELECT * FROM content_reports WHERE id=?').bind(+crDecide[1]).first();
+      if (!r) return err('Không tìm thấy báo cáo', 404);
+      if (r.status !== 'pending') return err('Báo cáo đã được xử lý');
+      const note = String(body.admin_note || '').slice(0, 500);
+      if (crDecide[2] === 'resolve' && body.hide_target) {
+        if (r.target_type === 'user') await env.DB.prepare('UPDATE users SET hidden=1 WHERE id=?').bind(r.target_id).run();
+        if (r.target_type === 'product') await env.DB.prepare("UPDATE products SET status='closed' WHERE id=?").bind(r.target_id).run();
+        if (r.target_type === 'live_job') await env.DB.prepare("UPDATE live_jobs SET status='closed' WHERE id=?").bind(r.target_id).run();
+      }
+      await env.DB.prepare('UPDATE content_reports SET status=?, admin_note=?, reviewed_at=datetime(\'now\') WHERE id=?')
+        .bind(crDecide[2] === 'resolve' ? 'resolved' : 'dismissed', note, r.id).run();
+      await notify(env, r.reporter_id, 'report_reviewed', 'Báo cáo nội dung của bạn đã được quản trị viên xử lý.', 'dashboard');
+      return json({ ok: true });
+    }
+    const frDecide = path.match(/^\/api\/admin\/feedback-reports\/(\d+)\/(resolve|dismiss)$/);
+    if (frDecide && method === 'POST') {
+      const r = await env.DB.prepare('SELECT * FROM reports WHERE id=?').bind(+frDecide[1]).first();
+      if (!r) return err('Không tìm thấy báo cáo feedback', 404);
+      if (r.status !== 'pending') return err('Báo cáo đã được xử lý');
+      const note = String(body.admin_note || '').slice(0, 500);
+      if (frDecide[2] === 'resolve') await env.DB.prepare('UPDATE feedbacks SET hidden=1 WHERE id=?').bind(r.feedback_id).run();
+      await env.DB.prepare('UPDATE reports SET status=?, admin_note=?, reviewed_at=datetime(\'now\') WHERE id=?')
+        .bind(frDecide[2] === 'resolve' ? 'resolved' : 'dismissed', note, r.id).run();
+      await notify(env, r.reporter_id, 'report_reviewed', 'Báo cáo feedback của bạn đã được quản trị viên xử lý.', 'dashboard');
+      return json({ ok: true });
+    }
+    const verifyMatch = path.match(/^\/api\/admin\/users\/(\d+)\/(verify|unverify|hide|unhide)$/);
+    if (verifyMatch && method === 'POST') {
+      const uid = +verifyMatch[1];
+      const target = await env.DB.prepare('SELECT id FROM users WHERE id=?').bind(uid).first();
+      if (!target) return err('Không tìm thấy người dùng', 404);
+      if (verifyMatch[2] === 'verify') await env.DB.prepare('UPDATE users SET verified=1 WHERE id=?').bind(uid).run();
+      if (verifyMatch[2] === 'unverify') await env.DB.prepare('UPDATE users SET verified=0 WHERE id=?').bind(uid).run();
+      if (verifyMatch[2] === 'hide') await env.DB.prepare('UPDATE users SET hidden=1 WHERE id=?').bind(uid).run();
+      if (verifyMatch[2] === 'unhide') await env.DB.prepare('UPDATE users SET hidden=0 WHERE id=?').bind(uid).run();
+      return json({ ok: true });
+    }
+    return err('Không tìm thấy API quản trị', 404);
+  }
   return err('Không tìm thấy API', 404);
 }
 
@@ -742,7 +1044,7 @@ function clientApp() {
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = n => (+n || 0).toLocaleString('vi-VN');
-  let me = null, seasons = {}, criteria = {}, unlockCost = 2, tab = 'products', seasonFilter = '', categoryFilter = '', liveFilter = false, liveCategoryFilter = '';
+  let me = null, seasons = {}, criteria = {}, unlockCost = 2, pipelineStages = [], tab = 'products', seasonFilter = '', categoryFilter = '', liveFilter = false, liveCategoryFilter = '';
   let productQ = '', productSort = 'newest', productCommMin = '', productFreeSample = false;
   let userQ = '', userSort = 'newest', userMinFollowers = '', userNiche = '';
   let liveQ = '', liveSort = 'upcoming', liveOnline = '';
@@ -757,6 +1059,7 @@ function clientApp() {
   function stars(v) { return v == null ? 'Chưa có feedback' : '⭐ ' + v; }
   const safeHref = u => /^https?:\/\//i.test(String(u || '')) ? esc(u) : '#';
   const pkgKind = { video: '🎬 Video review', live: '🔴 Ca livestream', combo: '📦 Combo', khac: '✨ Khác' };
+  const stageLabel = k => (pipelineStages.find(x => x.key === k) || {}).label || k || 'Đã chốt hợp tác';
   function favBtn(type, id, isFav) { return me ? `<button class="ghost" onclick="toggleFav('${type}',${id})">${isFav ? '❤️ Đã lưu' : '🤍 Lưu'}</button>` : ''; }
   function shareBtn(path) { return `<button class="ghost" onclick="copyShare('${path}')">🔗 Chia sẻ</button>`; }
   window.copyShare = async path => { const url = location.origin + path; try { await navigator.clipboard.writeText(url); alert('Đã copy link: ' + url); } catch (e) { prompt('Copy link chia sẻ:', url); } };
@@ -775,19 +1078,21 @@ function clientApp() {
       <p class="muted">${esc(u.niche || '')}${u.area ? ' · 📍 ' + esc(u.area) : ''} ${u.tiktok ? '· TikTok: ' + esc(u.tiktok) : ''}${u.verified ? ' · <span class="badge" style="background:#dcfce7;color:#15803d">✓ Đã xác thực</span>' : ''}</p>
       ${(u.packages && u.packages.length) ? '<div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px;margin:8px 0"><b>Gói dịch vụ</b>' + u.packages.map(pk => `<p>${pkgKind[pk.kind] || '✨'} <b>${esc(pk.title)}</b> — <b style="color:#fe2c55">${fmt(pk.price)}đ</b>${pk.delivery_days ? ' · ' + pk.delivery_days + ' ngày' : ''}${pk.description ? '<br><span class="muted">' + esc(pk.description) + '</span>' : ''}</p>`).join('') + '</div>' : ''}
       <p>Follower: <b>${fmt(u.followers)}</b> · View TB: <b>${fmt(u.avg_views)}</b> · GMV: <b>${fmt(u.gmv)}đ</b></p>
+      ${u.role === 'koc' && u.performance && (u.performance.confirmed_videos || u.performance.library_videos) ? `<p>📈 Hiệu quả đã xác nhận: <b>${fmt(u.performance.confirmed_videos)} video</b> · <b>${fmt(u.performance.confirmed_orders)} đơn</b> · GMV <b>${fmt(u.performance.confirmed_gmv)}đ</b> · ${fmt(u.performance.confirmed_views)} views</p>` : ''}
       ${u.role === 'seller' ? `<p>Sản phẩm đang đăng: <b>${u.product_count || 0}</b></p>` : ''}
       <p>${stars(u.rating)} (${u.feedback_count || 0} feedback)${u.want_again_pct != null ? ' · ' + u.want_again_pct + '% muốn hợp tác lại' : ''}</p>
       <p class="muted">${esc(u.bio || '')}</p>
       ${u.source_label ? '<p class="muted">Chưa có liên hệ trên BookAff</p>' : (u.contact_unlocked && u.zalo ? `<p>Zalo: <b>${esc(u.zalo)}</b></p>` : (me && me.id !== u.id ? `<button onclick="unlock(${u.id})">Mở liên hệ (${unlockCost} credit)</button>` : '<p class="muted">Liên hệ Zalo đang ẩn</p>'))}
       ${u.role === 'seller' ? `<button class="ghost" onclick="showSeller(${u.id})">Xem hồ sơ & sản phẩm của shop</button>` : ''}
       <button class="ghost" onclick="showFeedbacks(${u.id})">Xem feedback</button>
+      ${u.role === 'koc' ? `<button class="ghost" onclick="showContents(${u.id})">🎬 Thư viện nội dung</button>` : ''}
       ${favBtn('user', u.id, u.is_favorite)} ${shareBtn('/u/' + u.id)}
       ${me && u.connected && me.id !== u.id ? `<button onclick="openThread(${u.id})">💬 Nhắn tin</button>` : ''}
       ${me && me.role === 'seller' && u.role === 'koc' && !u.source_label ? `<button onclick="showInvite(${u.id})">✉️ Mời hợp tác</button><div id="invite-${u.id}"></div>` : ''}
       ${me && u.source_label && u.role === 'koc' ? `<button class="ghost" onclick="claimProfile(${u.id})">Đây là kênh của tôi — nhận hồ sơ</button>` : ''}
       ${me && u.contact_unlocked && !u.source_label && me.id !== u.id ? `<button class="ghost" onclick="refundRequest(${u.id})">Yêu cầu hoàn credit</button>` : ''}
       ${me && me.id !== u.id ? `<button class="ghost" onclick="reportContent('user',${u.id})">Báo cáo</button>` : ''}
-      <div id="fb-${u.id}"></div>
+      <div id="fb-${u.id}"></div><div id="contents-${u.id}"></div>
     </div>`;
   }
   function productCard(p) {
@@ -881,6 +1186,8 @@ function clientApp() {
          <button class="ghost" onclick="logout()">Đăng xuất</button>`
       : `<button onclick="showAuth('login')">Đăng nhập</button> <button onclick="showAuth('register')">Đăng ký</button>`;
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    const adminNav = document.getElementById('admin-nav');
+    if (adminNav) adminNav.style.display = me && me.is_admin ? '' : 'none';
     const main = $('#main');
     try {
       if (tab === 'products') {
@@ -909,7 +1216,7 @@ function clientApp() {
             </select><button>Tìm / Lọc</button>
           </form>
           ${me && me.role === 'seller' ? '<button onclick="showProductForm()">+ Đăng sản phẩm</button><div id="product-form"></div>' : ''}
-          <div class="grid">${data.products.map(productCard).join('') || '<p class="muted">Chưa có sản phẩm nào. Nhà bán hàng hãy đăng sản phẩm đầu tiên!</p>'}</div>`;
+          <div class="grid">${data.products.map(productCard).join('') || '<div class="card"><h3>Chưa có sản phẩm nào</h3><p class="muted">Nhà bán hàng hãy đăng sản phẩm đầu tiên kèm % hoa hồng và % ads để KOC đăng ký review.</p>' + (me ? '' : '<button onclick="showAuth(\'register\')">Đăng ký nhà bán hàng</button>') + '</div>'}</div>`;
       } else if (tab === 'live') {
         const qs = new URLSearchParams(); if (liveCategoryFilter) qs.set('category', liveCategoryFilter);
         if (liveQ) qs.set('q', liveQ); if (liveSort) qs.set('sort', liveSort); if (liveOnline !== '') qs.set('online', liveOnline);
@@ -951,18 +1258,24 @@ function clientApp() {
               <option value="followers" ${userSort === 'followers' ? 'selected' : ''}>Follower cao</option>
               <option value="gmv" ${userSort === 'gmv' ? 'selected' : ''}>GMV cao</option>
               <option value="views" ${userSort === 'views' ? 'selected' : ''}>View cao</option>
-              <option value="rating" ${userSort === 'rating' ? 'selected' : ''}>Đánh giá cao</option></select>
+              <option value="rating" ${userSort === 'rating' ? 'selected' : ''}>Đánh giá cao</option>
+              <option value="performance" ${userSort === 'performance' ? 'selected' : ''}>Hiệu quả đã xác nhận</option></select>
             <button>Tìm / Lọc</button>
           </form>
-          <div class="grid">${data.users.map(userCard).join('') || '<p class="muted">Chưa có ai đăng ký.</p>'}</div>`;
+          <div class="grid">${data.users.map(userCard).join('') || '<div class="card"><h3>Chưa có hồ sơ phù hợp</h3><p class="muted">Thử bỏ bớt bộ lọc, hoặc đăng ký tài khoản để xuất hiện tại đây.</p>' + (me ? '' : '<button onclick="showAuth(\'register\')">Đăng ký ngay</button>') + '</div>'}</div>`;
       } else if (tab === 'dashboard') {
         if (!me) { main.innerHTML = '<p>Hãy đăng nhập để xem khu vực của bạn.</p>'; return; }
         const d = await api('/api/dashboard');
         let html = '<h2>Khu vực của tôi</h2>';
+        if (!me.is_admin) html += `<div class="card"><h4>🛡️ Kích hoạt quản trị (chỉ chủ BookAff)</h4>
+          <p class="muted">Nếu bạn là chủ BookAff, nhập mã kích hoạt admin dùng 1 lần để mở tab Quản trị (duyệt nhận hồ sơ, hoàn credit, báo cáo, badge xác thực).</p>
+          <form class="filters" onsubmit="return activateAdmin(event)"><input name="code" placeholder="Mã kích hoạt admin" autocomplete="off"><button>Kích hoạt admin</button></form></div>`;
+        else html += '<div class="card"><h4>🛡️ Bạn là quản trị viên</h4><button onclick="setTab(\'admin\')">Mở tab Quản trị</button></div>';
         if (d.stats) html += `<div class="grid">
           <div class="card"><h4>⭐ Đánh giá</h4><p style="font-size:22px"><b>${d.stats.rating ?? '—'}</b></p><p class="muted">${d.stats.feedback_count} feedback${d.stats.want_again_pct != null ? ' · ' + d.stats.want_again_pct + '% muốn hợp tác lại' : ''}</p></div>
           <div class="card"><h4>🤝 Hợp tác</h4><p style="font-size:22px"><b>${d.stats.collaborations}</b></p><p class="muted">tổng số hợp tác đã chốt</p></div>
           <div class="card"><h4>🪙 Credit test</h4><p style="font-size:22px"><b>${d.stats.credits}</b></p><p class="muted">mở liên hệ tốn ${unlockCost} credit</p></div>
+          ${d.stats.performance ? `<div class="card"><h4>📈 Hiệu quả đã xác nhận</h4><p style="font-size:22px"><b>${fmt(d.stats.performance.confirmed_orders)} đơn</b></p><p class="muted">${fmt(d.stats.performance.confirmed_videos)} video · GMV ${fmt(d.stats.performance.confirmed_gmv)}đ · ${fmt(d.stats.performance.confirmed_views)} views</p></div>` : ''}
           <div class="card"><h4>🔔 Thông báo chưa đọc</h4><p style="font-size:22px"><b>${d.stats.unread_notifications}</b></p><button class="ghost" onclick="setTab('notifications')">Xem thông báo</button></div>
         </div><div id="suggestions"></div>`;
         if (d.invites && d.invites.length) html += '<h3>✉️ Lời mời hợp tác</h3>' + d.invites.map(i => `<div class="card">
@@ -1002,8 +1315,36 @@ function clientApp() {
           else if (!c.feedback_public) fb = '<p class="muted">Đã gửi feedback kín. Đang chờ phía kia gửi để hiện công khai.</p>';
           else fb = `<p><span class="badge">Đã hợp tác thật</span> Feedback của đối tác về bạn: ${esc(c.partner_feedback.comment || '')} (muốn hợp tác lại: ${c.partner_feedback.want_again ? 'Có' : 'Không'})</p>
             <button class="ghost" onclick="reportFeedback(${c.partner_feedback.id})">Báo cáo feedback sai sự thật</button>`;
+          const stageIdx = pipelineStages.findIndex(x => x.key === (c.pipeline_stage || 'agreed'));
+          const timeline = '<div class="timeline">' + pipelineStages.map((x, i) =>
+            `<span class="${i <= stageIdx ? 'done' : ''}">${i <= stageIdx ? '✓' : '○'} ${esc(x.label)}</span>`).join('<span class="arrow">→</span>') + '</div>';
+          const myStages = me.role === 'seller' ? ['sample_sent','revision','completed'] : ['draft_submitted','published','completed'];
+          const stageForm = `<form class="filters" onsubmit="return updateStage(event,${c.id})">
+            <select name="stage">${myStages.map(k => `<option value="${k}">${esc(stageLabel(k))}</option>`).join('')}</select>
+            <input name="note" placeholder="Ghi chú tiến độ (mã vận đơn, link draft...)">
+            <input name="content_rights" placeholder="Quyền dùng nội dung (Spark Ads 30 ngày...)" value="${esc(c.content_rights || '')}">
+            <button>Cập nhật tiến độ</button></form>
+            ${c.events && c.events.length ? '<p class="muted">' + c.events.map(e => esc(e.created_at) + ' · ' + esc(e.actor_name) + ': ' + esc(stageLabel(e.stage)) + (e.note ? ' — ' + esc(e.note) : '')).join('<br>') + '</p>' : ''}`;
+          const perfList = (c.performance_reports || []).map(pr => `<p>🎬 <a href="${safeHref(pr.video_url)}" target="_blank" rel="noopener">${esc(pr.title || pr.video_url)}</a>
+            · ${fmt(pr.views)} views · ${fmt(pr.orders_count)} đơn · GMV ${fmt(pr.gmv)}đ — <b>${pr.status === 'confirmed' ? '✅ Đã xác nhận' : pr.status === 'rejected' ? 'Chưa xác nhận' : '⏳ Chờ shop xác nhận'}</b>
+            ${pr.content_rights ? '<br><span class="muted">Quyền dùng nội dung: ' + esc(pr.content_rights) + '</span>' : ''}
+            ${me.role === 'seller' && pr.status === 'pending' ? `<br><button onclick="decidePerformance(${pr.id},'confirm')">Xác nhận hiệu quả</button> <button class="ghost" onclick="decidePerformance(${pr.id},'reject')">Chưa xác nhận</button>` : ''}</p>`).join('');
+          const perfForm = me.role === 'koc' ? `<form class="form" onsubmit="return submitPerformance(event,${c.id})">
+            <b>Báo cáo hiệu quả tự khai</b>
+            <label>Link video TikTok <input name="video_url" required placeholder="https://www.tiktok.com/@.../video/..."></label>
+            <label>Tiêu đề video <input name="title"></label>
+            <label>Views <input name="views" type="number" value="0"></label>
+            <label>Số đơn <input name="orders_count" type="number" value="0"></label>
+            <label>GMV (đ) <input name="gmv" type="number" value="0"></label>
+            <label>Quyền dùng nội dung <input name="content_rights" placeholder="Shop được chạy Spark Ads 30 ngày..."></label>
+            <label>Ghi chú <input name="note"></label>
+            <button>Nộp báo cáo hiệu quả</button>
+            <p class="muted">Số liệu tự khai, chỉ hiện trên hồ sơ sau khi nhà bán hàng xác nhận.</p></form>` : '';
           return `<div class="card"><h4>${esc(c.product_name)}</h4>
-            <p>Đối tác: <b>${esc(c.partner.name)}</b>${c.partner.zalo ? ' · Zalo: <b>' + esc(c.partner.zalo) + '</b>' : ''}</p>${fb}</div>`;
+            <p>Đối tác: <b>${esc(c.partner.name)}</b>${c.partner.zalo ? ' · Zalo: <b>' + esc(c.partner.zalo) + '</b>' : ''}</p>
+            <p><b>Tiến độ:</b> ${esc(stageLabel(c.pipeline_stage))}</p>${timeline}${stageForm}
+            ${c.content_rights ? '<p>📄 Quyền dùng nội dung: ' + esc(c.content_rights) + '</p>' : ''}
+            ${perfList ? '<h4>Báo cáo hiệu quả</h4>' + perfList : ''}${perfForm}${fb}</div>`;
         }).join('') || '<p class="muted">Chưa có hợp tác nào.</p>');
         main.innerHTML = html;
       } else if (tab === 'messages') {
@@ -1025,12 +1366,52 @@ function clientApp() {
         main.innerHTML = '<h2>🔔 Thông báo</h2>' + (d.unread ? '<button onclick="markRead()">Đánh dấu đã đọc tất cả</button>' : '') +
           (d.notifications.map(n => `<div class="card" style="${n.read_at ? '' : 'border-left:4px solid #fe2c55'}">${esc(n.text)}<br><span class="muted">${esc(n.created_at)}</span>
             <button class="ghost" onclick="setTab('${esc(n.tab || 'dashboard')}')">Xem</button></div>`).join('') || '<p class="muted">Chưa có thông báo.</p>');
+      } else if (tab === 'admin') {
+        if (!me || !me.is_admin) { main.innerHTML = '<p>Chỉ quản trị viên BookAff. Chủ web kích hoạt admin trong Khu vực của tôi bằng mã dùng 1 lần.</p>'; return; }
+        const d = await api('/api/admin/overview');
+        const st = d.stats;
+        let html = '<h2>🛡️ Quản trị BookAff</h2><div class="grid">' +
+          [['KOC', st.koc], ['Nhà bán hàng', st.sellers], ['Hồ sơ cộng đồng', st.community_users], ['Sản phẩm', st.products],
+           ['Job live', st.live_jobs], ['Hợp tác', st.collaborations], ['Feedback', st.feedbacks], ['Báo cáo hiệu quả đã xác nhận', st.confirmed_reports],
+           ['Claim chờ duyệt', st.pending_claims], ['Hoàn credit chờ duyệt', st.pending_refunds],
+           ['Báo cáo nội dung chờ', st.pending_content_reports], ['Báo cáo feedback chờ', st.pending_feedback_reports]]
+          .map(([k, v]) => `<div class="card"><h4>${k}</h4><p style="font-size:24px"><b>${fmt(v)}</b></p></div>`).join('') + '</div>';
+        html += '<h3>Nhận hồ sơ cộng đồng (claim)</h3>' + (d.claims.map(c => `<div class="card">
+          <b>${esc(c.user_name)}</b> (${esc(c.user_email)}${c.user_tiktok ? ' · ' + esc(c.user_tiktok) : ''}) muốn nhận hồ sơ
+          <b>${esc(c.community_name)}</b> (${esc(c.community_tiktok || '')}) <span class="badge">${esc(c.source_label || '')}</span>
+          ${c.source_url ? '<a href="' + safeHref(c.source_url) + '" target="_blank" rel="noopener">Nguồn</a>' : ''}
+          <p>Minh chứng: ${esc(c.proof || '')}</p><p class="muted">${esc(c.created_at)} · trạng thái: <b>${esc(c.status)}</b></p>
+          ${c.status === 'pending' ? `<button onclick="adminDecide('claims',${c.id},'approve')">Duyệt + gộp hồ sơ</button>
+          <button class="ghost" onclick="adminDecide('claims',${c.id},'reject')">Từ chối</button>` : ''}</div>`).join('') || '<p class="muted">Chưa có yêu cầu.</p>');
+        html += '<h3>Hoàn credit</h3>' + (d.refunds.map(r => `<div class="card"><b>${esc(r.user_name)}</b> (${esc(r.user_email)}) yêu cầu hoàn credit mở liên hệ <b>${esc(r.target_name)}</b>
+          <p>${esc(r.reason || '')}</p><p class="muted">${esc(r.created_at)} · <b>${esc(r.status)}</b></p>
+          ${r.status === 'pending' ? `<button onclick="adminDecide('refunds',${r.id},'approve')">Duyệt hoàn credit</button>
+          <button class="ghost" onclick="adminDecide('refunds',${r.id},'reject')">Từ chối</button>` : ''}</div>`).join('') || '<p class="muted">Chưa có yêu cầu.</p>');
+        html += '<h3>Báo cáo nội dung</h3>' + (d.content_reports.map(r => `<div class="card"><b>${esc(r.reporter_name)}</b> báo cáo ${esc(r.target_type)} #${r.target_id}
+          <p>${esc(r.reason || '')}</p><p class="muted">${esc(r.created_at)} · <b>${esc(r.status)}</b></p>
+          ${r.status === 'pending' ? `<button onclick="adminDecide('content-reports',${r.id},'resolve',true)">Xử lý + ẩn/đóng mục</button>
+          <button class="ghost" onclick="adminDecide('content-reports',${r.id},'resolve',false)">Đã xử lý (giữ mục)</button>
+          <button class="ghost" onclick="adminDecide('content-reports',${r.id},'dismiss',false)">Bỏ qua</button>` : ''}</div>`).join('') || '<p class="muted">Chưa có báo cáo.</p>');
+        html += '<h3>Báo cáo feedback</h3>' + (d.feedback_reports.map(r => `<div class="card"><b>${esc(r.reporter_name)}</b> báo cáo feedback #${r.feedback_id}
+          <p>Lý do: ${esc(r.reason || '')}</p><p class="muted">Feedback: ${esc(r.feedback_comment || '')} · ${esc(r.created_at)} · <b>${esc(r.status)}</b></p>
+          ${r.status === 'pending' ? `<button onclick="adminDecide('feedback-reports',${r.id},'resolve',false)">Ẩn feedback</button>
+          <button class="ghost" onclick="adminDecide('feedback-reports',${r.id},'dismiss',false)">Bỏ qua</button>` : ''}</div>`).join('') || '<p class="muted">Chưa có báo cáo.</p>');
+        html += '<h3>Người dùng gần đây — badge xác thực / ẩn hồ sơ</h3>' + d.users.map(u => `<div class="card">
+          <b>${esc(u.name)}</b> <span class="badge">${u.role === 'koc' ? 'KOC' : 'Nhà bán hàng'}</span>
+          ${u.verified ? '<span class="badge">✓ Đã xác thực</span>' : ''}${u.is_admin ? '<span class="badge">Admin</span>' : ''}${u.hidden ? '<span class="badge">Đang ẩn</span>' : ''}
+          ${u.source_label ? '<span class="badge">' + esc(u.source_label) + '</span>' : ''}
+          <p class="muted">#${u.id} · ${esc(u.email)} · ${esc(u.tiktok || '')} · ${esc(u.niche || '')} · ${fmt(u.followers)} follower · ${esc(u.created_at)}</p>
+          ${u.verified ? `<button class="ghost" onclick="adminUser(${u.id},'unverify')">Gỡ xác thực</button>` : `<button onclick="adminUser(${u.id},'verify')">Cấp badge xác thực</button>`}
+          ${u.hidden ? `<button class="ghost" onclick="adminUser(${u.id},'unhide')">Hiện lại</button>` : `<button class="ghost" onclick="adminUser(${u.id},'hide')">Ẩn hồ sơ</button>`}
+          </div>`).join('');
+        main.innerHTML = html;
       } else if (tab === 'faq') {
         main.innerHTML = `<h2>Hỏi đáp & điều khoản</h2>
         <div class="card"><h3>BookAff hoạt động thế nào?</h3><p>Nhà bán hàng đăng sản phẩm (theo mùa, % hoa hồng, % ads) hoặc job live. KOC ứng tuyển kèm concept + báo giá, hoặc nhà bán hàng chủ động mời KOC. Duyệt/chấp nhận xong hai bên nhắn tin trong BookAff, tự thỏa thuận và thanh toán trực tiếp. Sau hợp tác, hai bên feedback kín — đủ hai bên mới hiện công khai.</p></div>
         <div class="card"><h3>Credit là gì?</h3><p>Mở liên hệ Zalo tốn ${unlockCost} credit. Credit hiện là <b>credit test</b> (tặng khi đăng ký, nạp test miễn phí), chưa nối cổng thanh toán thật và không có giá trị tiền mặt. Nếu liên hệ sai/không phản hồi, bạn gửi yêu cầu hoàn credit kèm minh chứng trong hồ sơ đối tác.</p></div>
         <div class="card"><h3>Hồ sơ cộng đồng chưa xác thực là gì?</h3><p>Một số hồ sơ KOC/job live được tổng hợp từ nguồn công khai (group Facebook, TikTok), ghi rõ nguồn và chưa đăng ký BookAff. BookAff không hiển thị liên hệ của họ; hãy liên hệ qua link nguồn. Nếu đó là kênh của bạn, bấm "Đây là kênh của tôi — nhận hồ sơ" để gửi minh chứng.</p></div>
         <div class="card"><h3>Điều khoản sử dụng</h3><p>Không đăng thông tin sai sự thật, không mạo danh người khác, không spam. BookAff là nền tảng kết nối, không giữ tiền job và không chịu trách nhiệm về thỏa thuận/thanh toán giữa hai bên. Nội dung vi phạm có thể bị báo cáo và gỡ.</p></div>
+        <div class="card"><h3>Tiến độ hợp tác & báo cáo hiệu quả</h3><p>Sau khi chốt, hai bên cập nhật pipeline: đã gửi mẫu → KOC nộp draft → shop góp ý/sửa → đã đăng → hoàn thành. KOC nộp link video kèm views/đơn/GMV tự khai; số liệu chỉ hiện trên hồ sơ KOC sau khi nhà bán hàng xác nhận. Video đã xác nhận tự vào thư viện nội dung của KOC kèm quyền sử dụng đã ghi.</p></div>
         <div class="card"><h3>Bảo mật</h3><p>Email và Zalo không hiển thị công khai. Zalo chỉ hiện cho người đã mở liên hệ hoặc đã chốt hợp tác. Mật khẩu được hash, phiên đăng nhập dùng cookie HttpOnly.</p></div>`;
       }
     } catch (e) { main.innerHTML = '<p class="error">' + esc(e.message) + '</p>'; }
@@ -1097,6 +1478,28 @@ function clientApp() {
   window.applyProduct = async id => { try { await post('/api/products/' + id + '/apply', { message: 'Em muốn đăng ký review sản phẩm này ạ.' }); alert('Đã đăng ký review!'); render(); } catch (e) { alert(e.message); } };
   window.decide = async (id, action) => { await post('/api/applications/' + id + '/' + action); render(); };
   window.completeCollab = async id => { await post('/api/collaborations/' + id + '/complete'); render(); };
+  window.updateStage = (ev, id) => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
+    post('/api/collaborations/' + id + '/stage', f).then(() => { alert('Đã cập nhật tiến độ, đối tác đã nhận thông báo.'); render(); }).catch(e => alert(e.message)); return false; };
+  window.submitPerformance = (ev, id) => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
+    post('/api/collaborations/' + id + '/performance', f).then(() => { alert('Đã nộp báo cáo hiệu quả, chờ nhà bán hàng xác nhận.'); render(); }).catch(e => alert(e.message)); return false; };
+  window.decidePerformance = async (id, action) => { try { await post('/api/performance/' + id + '/' + action); render(); } catch (e) { alert(e.message); } };
+  window.activateAdmin = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
+    post('/api/admin/activate', f).then(async r => { const d = await api('/api/me'); me = d.user; alert(r.note); tab = 'admin'; render(); }).catch(e => alert(e.message)); return false; };
+  window.adminDecide = async (kind, id, action, hideTarget) => {
+    const note = prompt('Ghi chú quản trị (không bắt buộc):') || '';
+    try { await post('/api/admin/' + kind + '/' + id + '/' + action, { admin_note: note, hide_target: !!hideTarget }); alert('Đã xử lý.'); render(); }
+    catch (e) { alert(e.message); } };
+  window.adminUser = async (id, action) => { try { await post('/api/admin/users/' + id + '/' + action); render(); } catch (e) { alert(e.message); } };
+  window.showContents = async id => {
+    const d = await api('/api/users/' + id);
+    const el = document.getElementById('contents-' + id); if (!el) return;
+    el.innerHTML = '<p><b>🎬 Thư viện nội dung</b>' + (d.performance ? ' <span class="muted">(' + fmt(d.performance.confirmed_videos) + ' video hợp tác đã xác nhận · ' + fmt(d.performance.confirmed_orders) + ' đơn · GMV ' + fmt(d.performance.confirmed_gmv) + 'đ)</span>' : '') + '</p>' +
+      ((d.contents || []).map(c => `<div class="fb"><a href="${safeHref(c.video_url)}" target="_blank" rel="noopener">${esc(c.title || c.video_url)}</a>
+        <span class="badge">${esc(c.source || '')}</span>
+        ${c.product_name ? '<br><span class="muted">Sản phẩm: ' + esc(c.product_name) + '</span>' : ''}
+        ${c.views != null ? '<br><span class="muted">' + fmt(c.views) + ' views · ' + fmt(c.orders_count) + ' đơn · GMV ' + fmt(c.gmv) + 'đ</span>' : ''}
+        ${c.rights_note ? '<br><span class="muted">Quyền dùng nội dung: ' + esc(c.rights_note) + '</span>' : ''}</div>`).join('') || '<p class="muted">Chưa có video trong thư viện.</p>');
+  };
   window.reportFeedback = async id => { const reason = prompt('Lý do báo cáo feedback sai sự thật:'); if (reason != null) { await post('/api/feedbacks/' + id + '/report', { reason }); alert('Đã gửi báo cáo cho quản trị viên.'); } };
   window.sendFeedback = (ev, id) => {
     ev.preventDefault();
@@ -1156,6 +1559,13 @@ function clientApp() {
       <button>Lưu hồ sơ</button></form>
       <div class="form"><label>Ảnh đại diện (JPG/PNG/WebP, tối đa 5MB)
       <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="uploadAvatar(this)"></label></div>
+      ${me.role === 'koc' ? `<h3>Thư viện nội dung của tôi</h3><div id="my-contents">Đang tải...</div>
+      <form class="form" onsubmit="return doContent(event)">
+        <label>Link video TikTok <input name="video_url" required placeholder="https://www.tiktok.com/@.../video/..."></label>
+        <label>Tiêu đề <input name="title"></label>
+        <label>Sản phẩm/thương hiệu <input name="product_name"></label>
+        <label>Quyền dùng nội dung <input name="rights_note" placeholder="Shop được chạy Spark Ads 30 ngày..."></label>
+        <button>Thêm video vào thư viện</button></form>` : ''}
       ${me.role === 'koc' ? `<h3>Gói dịch vụ của tôi</h3><div id="my-packages">Đang tải...</div>
       <form class="form" onsubmit="return doPackage(event)">
         <label>Tên gói <input name="title" required placeholder="1 video review gắn giỏ hàng"></label>
@@ -1164,7 +1574,7 @@ function clientApp() {
         <label>Thời gian giao (ngày) <input name="delivery_days" type="number" value="3"></label>
         <label>Mô tả gói <input name="description" placeholder="Video 45s, gắn giỏ, sửa 1 lần..."></label>
         <button>Thêm gói dịch vụ</button></form>` : ''}`;
-    if (me.role === 'koc') loadMyPackages();
+    if (me.role === 'koc') { loadMyPackages(); loadMyContents(); }
   };
   window.loadMyPackages = async () => {
     const d = await api('/api/users/' + me.id);
@@ -1172,6 +1582,17 @@ function clientApp() {
     el.innerHTML = (d.user.packages || []).map(pk => `<div class="card">${pkgKind[pk.kind] || ''} <b>${esc(pk.title)}</b> — ${fmt(pk.price)}đ
       <button class="ghost" onclick="deletePackage(${pk.id})">Xóa gói</button></div>`).join('') || '<p class="muted">Chưa có gói nào. Thêm gói giá rõ ràng giúp shop quyết định nhanh hơn.</p>';
   };
+  window.loadMyContents = async () => {
+    const d = await api('/api/users/' + me.id);
+    const el = document.getElementById('my-contents'); if (!el) return;
+    el.innerHTML = (d.contents || []).map(c => `<div class="card"><a href="${safeHref(c.video_url)}" target="_blank" rel="noopener">${esc(c.title || c.video_url)}</a>
+      <span class="badge">${esc(c.source || '')}</span>${c.product_name ? '<br><span class="muted">' + esc(c.product_name) + '</span>' : ''}
+      ${String(c.id).startsWith('manual-') ? `<button class="ghost" onclick="deleteContent(${String(c.id).slice(7)})">Xóa video</button>` : ''}</div>`).join('')
+      || '<p class="muted">Chưa có video. Thêm video đã đăng để shop xem thư viện nội dung của bạn.</p>';
+  };
+  window.doContent = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
+    post('/api/contents', f).then(() => { alert('Đã thêm video vào thư viện!'); showProfile(); }).catch(e => alert(e.message)); return false; };
+  window.deleteContent = async id => { await post('/api/contents/' + id + '/delete'); showProfile(); };
   window.doPackage = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
     post('/api/packages', f).then(() => { alert('Đã thêm gói dịch vụ!'); showProfile(); }).catch(e => alert(e.message)); return false; };
   window.deletePackage = async id => { await post('/api/packages/' + id + '/delete'); showProfile(); };
@@ -1217,9 +1638,16 @@ function clientApp() {
     }).catch(e => alert(e.message)); return false; };
   (async () => {
     const d = await api('/api/me');
-    me = d.user; seasons = d.seasons; criteria = d.criteria; unlockCost = d.unlock_cost;
+    me = d.user; seasons = d.seasons; criteria = d.criteria; unlockCost = d.unlock_cost; pipelineStages = d.pipeline || [];
     render();
-    api('/api/stats').then(r => { const el = document.getElementById('site-stats'); if (el && r.stats) el.textContent = 'Hiện có ' + r.stats.koc + ' KOC (' + r.stats.koc_live + ' nhận live) · ' + r.stats.live_jobs + ' job live đang mở · ' + r.stats.products + ' sản phẩm đang tuyển KOC.'; }).catch(() => {});
+    api('/api/stats').then(r => { const el = document.getElementById('site-stats'); if (el && r.stats) el.textContent = 'Hiện có ' + r.stats.koc + ' KOC (' + r.stats.koc_live + ' nhận live) · ' + r.stats.live_jobs + ' job live đang mở · ' + r.stats.products + ' sản phẩm đang tuyển KOC · ' + r.stats.collaborations + ' hợp tác đã chốt.'; }).catch(() => {});
+    Promise.all([api('/api/users?role=koc&sort=performance'), api('/api/live-jobs?sort=newest')]).then(([k, j]) => {
+      const el = document.getElementById('home-latest'); if (!el) return;
+      const kocs = (k.users || []).slice(0, 4), jobs = (j.jobs || []).slice(0, 4);
+      el.innerHTML = '<div class="grid">' +
+        '<div><h3>KOC nổi bật</h3>' + (kocs.map(u => `<p><b>${esc(u.name)}</b> <span class="muted">${esc(u.niche || '')} · ${fmt(u.followers)} follower${u.accepts_live ? ' · 🔴 Nhận live' : ''}</span></p>`).join('') || '<p class="muted">Chưa có KOC.</p>') + '<button class="ghost" onclick="setTab(\'koc\')">Xem tất cả KOC</button></div>' +
+        '<div><h3>Job live mới nhất</h3>' + (jobs.map(x => `<p>🔴 <b>${esc(x.title)}</b> <span class="muted">${esc(x.category || '')}${x.location ? ' · ' + esc(x.location) : ''}</span></p>`).join('') || '<p class="muted">Chưa có job live.</p>') + '<button class="ghost" onclick="setTab(\'live\')">Xem tất cả job live</button></div></div>';
+    }).catch(() => {});
   })();
 }
 
@@ -1243,7 +1671,7 @@ async function shareRoute(req, env, url) {
   const id = +m[2], origin = url.origin;
   if (m[1] === 'u') {
     const u = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
-    if (!u) return new Response('Không tìm thấy hồ sơ', { status: 404 });
+    if (!u || u.hidden) return new Response('Hồ sơ không còn hiển thị (có thể đã được gộp vào tài khoản chủ kênh).', { status: 404 });
     const stats = await ratingStats(env, u.id);
     const role = u.role === 'koc' ? 'KOC' : 'Nhà bán hàng';
     const desc = `${role} ${u.niche || ''} · ${(u.followers || 0).toLocaleString('vi-VN')} follower${stats.rating ? ' · ⭐ ' + stats.rating : ''}${u.accepts_live ? ' · Nhận live' : ''} trên BookAff`;
@@ -1307,6 +1735,11 @@ main{max-width:1100px;margin:0 auto;padding:20px}
 input,select{padding:9px;border:1px solid #d1d5db;border-radius:8px;font-size:14px}
 .fb{border-top:1px solid #eee;padding:8px 0;font-size:14px}
 a{color:#fe2c55}
+.timeline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0;font-size:13px}
+.timeline span{border:1px solid #e5e7eb;border-radius:999px;padding:4px 10px;background:#f9fafb;color:#6b7280}
+.timeline span.done{background:#dcfce7;border-color:#86efac;color:#15803d;font-weight:600}
+.timeline span.arrow{border:0;background:none;padding:0}
+@media (max-width:640px){main{padding:12px}.grid{grid-template-columns:1fr}header{padding:12px}nav{padding:10px 12px;overflow-x:auto;flex-wrap:nowrap}nav button{white-space:nowrap}.hero{padding:16px}.form{max-width:none}.filters input,.filters select{max-width:100%}}
 </style></head><body>
 <header><h1>Book<span>Aff</span></h1><div id="head-actions"></div></header>
 <nav>
@@ -1318,11 +1751,12 @@ a{color:#fe2c55}
   <button data-tab="messages" onclick="setTab('messages')">💬 Tin nhắn</button>
   <button data-tab="notifications" onclick="setTab('notifications')">🔔 Thông báo</button>
   <button data-tab="faq" onclick="setTab('faq')">Hỏi đáp</button>
+  <button data-tab="admin" id="admin-nav" style="display:none" onclick="setTab('admin')">🛡️ Quản trị</button>
 </nav>
 <main>
   <div class="hero"><h2>Kết nối Nhà bán hàng ↔ KOC TikTok Affiliate</h2>
   <p>Nhà bán hàng đăng sản phẩm theo mùa với % hoa hồng rõ ràng. KOC đăng ký review, hai bên hợp tác trực tiếp và feedback 2 chiều sau khi hoàn thành — đủ hai bên mới hiện công khai.</p>
-  <p class="muted" id="site-stats"></p></div>
+  <p class="muted" id="site-stats"></p><div id="home-latest"></div></div>
   <div id="main">Đang tải...</div>
 </main>
 <script>(${clientApp.toString()})();</script>

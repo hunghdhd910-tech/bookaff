@@ -19,6 +19,11 @@ CREATE TABLE IF NOT EXISTS users (
   source_label TEXT DEFAULT '',
   area TEXT DEFAULT '',
   verified INTEGER DEFAULT 0,
+  is_admin INTEGER DEFAULT 0,
+  hidden INTEGER DEFAULT 0,
+  community_source_url TEXT DEFAULT '',
+  community_source_label TEXT DEFAULT '',
+  claimed_community_id INTEGER,
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -105,6 +110,10 @@ CREATE TABLE IF NOT EXISTS collaborations (
   live_application_id INTEGER UNIQUE REFERENCES live_applications(id),
   seller_done INTEGER DEFAULT 0,
   koc_done INTEGER DEFAULT 0,
+  pipeline_stage TEXT DEFAULT 'agreed',
+  pipeline_note TEXT DEFAULT '',
+  content_rights TEXT DEFAULT '',
+  updated_at TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS feedbacks (
@@ -116,6 +125,7 @@ CREATE TABLE IF NOT EXISTS feedbacks (
   comment TEXT DEFAULT '',
   want_again INTEGER DEFAULT 1,
   reported INTEGER DEFAULT 0,
+  hidden INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now')),
   UNIQUE(collab_id, from_user)
 );
@@ -131,6 +141,9 @@ CREATE TABLE IF NOT EXISTS reports (
   feedback_id INTEGER NOT NULL REFERENCES feedbacks(id),
   reporter_id INTEGER NOT NULL REFERENCES users(id),
   reason TEXT DEFAULT '',
+  status TEXT DEFAULT 'pending',
+  admin_note TEXT DEFAULT '',
+  reviewed_at TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -187,6 +200,8 @@ CREATE TABLE IF NOT EXISTS claim_requests (
   community_user_id INTEGER NOT NULL REFERENCES users(id),
   proof TEXT DEFAULT '',
   status TEXT DEFAULT 'pending',
+  admin_note TEXT DEFAULT '',
+  reviewed_at TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now')),
   UNIQUE(user_id, community_user_id)
 );
@@ -196,6 +211,8 @@ CREATE TABLE IF NOT EXISTS refund_requests (
   target_id INTEGER NOT NULL REFERENCES users(id),
   reason TEXT DEFAULT '',
   status TEXT DEFAULT 'pending',
+  admin_note TEXT DEFAULT '',
+  reviewed_at TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now')),
   UNIQUE(user_id, target_id)
 );
@@ -205,6 +222,9 @@ CREATE TABLE IF NOT EXISTS content_reports (
   target_type TEXT NOT NULL,
   target_id INTEGER NOT NULL,
   reason TEXT DEFAULT '',
+  status TEXT DEFAULT 'pending',
+  admin_note TEXT DEFAULT '',
+  reviewed_at TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_products_seller ON products(seller_id);
@@ -218,3 +238,54 @@ CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(from_user, to_user);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at);
 CREATE INDEX IF NOT EXISTS idx_favorites_user ON favorites(user_id);
 CREATE INDEX IF NOT EXISTS idx_packages_user ON koc_packages(user_id);
+
+-- Dot 2 (2026-12-21): admin, pipeline, hieu qua, thu vien noi dung
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT DEFAULT '',
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+-- Chi luu SHA-256 cua ma kich hoat admin dung 1 lan (ma goc khong nam trong code/GitHub).
+INSERT OR IGNORE INTO app_settings (key, value) VALUES ('admin_claim_code_hash', 'e858e2d94d72630d8d284d9c82e27d87167c76b759973cb885320fba22c3e0de');
+CREATE TABLE IF NOT EXISTS collaboration_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  collab_id INTEGER NOT NULL REFERENCES collaborations(id),
+  actor_id INTEGER NOT NULL REFERENCES users(id),
+  stage TEXT NOT NULL,
+  note TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS performance_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  collab_id INTEGER NOT NULL REFERENCES collaborations(id),
+  koc_id INTEGER NOT NULL REFERENCES users(id),
+  seller_id INTEGER NOT NULL REFERENCES users(id),
+  video_url TEXT NOT NULL,
+  title TEXT DEFAULT '',
+  views INTEGER DEFAULT 0,
+  orders_count INTEGER DEFAULT 0,
+  gmv INTEGER DEFAULT 0,
+  note TEXT DEFAULT '',
+  content_rights TEXT DEFAULT '',
+  status TEXT DEFAULT 'pending',
+  reviewed_at TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE(collab_id, video_url)
+);
+CREATE TABLE IF NOT EXISTS koc_contents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  title TEXT DEFAULT '',
+  video_url TEXT NOT NULL,
+  product_name TEXT DEFAULT '',
+  rights_note TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE(user_id, video_url)
+);
+CREATE INDEX IF NOT EXISTS idx_collab_events_collab ON collaboration_events(collab_id);
+CREATE INDEX IF NOT EXISTS idx_perf_koc_status ON performance_reports(koc_id, status);
+CREATE INDEX IF NOT EXISTS idx_perf_collab ON performance_reports(collab_id);
+CREATE INDEX IF NOT EXISTS idx_contents_user ON koc_contents(user_id);
+CREATE INDEX IF NOT EXISTS idx_claims_status ON claim_requests(status);
+CREATE INDEX IF NOT EXISTS idx_refunds_status ON refund_requests(status);
+CREATE INDEX IF NOT EXISTS idx_content_reports_status ON content_reports(status);

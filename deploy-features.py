@@ -34,7 +34,7 @@ def cf_execute(code: str):
 
 
 def migrate():
-    mig = (HERE / "migration-2026-12-21-features.sql").read_text()
+    mig = (HERE / "migration-2026-12-21-features2.sql").read_text()
     lines = [l for l in mig.splitlines() if not l.strip().startswith("--")]
     stmts = [s.strip() for s in "\n".join(lines).split(";\n") if s.strip()]
     code = f"""
@@ -89,9 +89,10 @@ def smoke():
             return r.status, r.read().decode("utf-8", "replace")
 
     for path, needle in [
-        ("/", "Tin nhắn"),
+        ("/", "Quản trị"),
+        ("/", "home-latest"),
         ("/api/stats", '"koc":43'),
-        ("/api/users?role=koc&sort=followers", '"users"'),
+        ("/api/users?role=koc&sort=performance", '"users"'),
         ("/api/live-jobs?sort=upcoming", '"jobs"'),
         ("/api/products?sort=commission", '"products"'),
     ]:

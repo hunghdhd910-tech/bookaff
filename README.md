@@ -79,3 +79,29 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
 - **Trang chia sẻ công khai có SEO/OG**: `/u/<id>` hồ sơ, `/p/<id>` sản phẩm, `/j/<id>` job live; nút Chia sẻ copy link trên thẻ.
 - **Bảo mật**: API hồ sơ dùng whitelist (không lộ email/credit/Zalo người khác), chặn mở liên hệ hồ sơ cộng đồng, kiểm tra link http/https, chống trừ credit âm.
 - Migration: `migration-2026-12-21-features.sql` (chạy từng câu, ALTER trùng cột thì bỏ qua). Bảng mới: favorites, koc_packages, invites, messages, notifications, claim_requests, refund_requests, content_reports; cột mới: users.area/verified, products.key_message/dos_donts/content_rights/status, applications/live_applications.quote_price/concept/sample_link.
+
+## Tính năng đợt 2 — 2026-12-21 (admin, pipeline, hiệu quả, thư viện nội dung)
+
+- **Trang quản trị** (tab "🛡️ Quản trị", chỉ hiện với admin): thống kê tổng; duyệt/từ chối
+  claim hồ sơ cộng đồng (duyệt thì gộp hồ sơ cộng đồng vào tài khoản chủ kênh, ẩn hồ sơ
+  cộng đồng trùng, cấp badge xác thực); duyệt hoàn credit (hoàn credit test + đóng quyền
+  xem liên hệ); xử lý báo cáo nội dung (ẩn hồ sơ/đóng sản phẩm/job) và báo cáo feedback
+  (ẩn feedback); cấp/gỡ badge xác thực, ẩn/hiện hồ sơ thủ công.
+- **Cách kích hoạt admin (chủ BookAff)**: đăng ký/đăng nhập tài khoản của mình trên web →
+  vào "Khu vực của tôi" → nhập **mã kích hoạt admin dùng 1 lần** (mã được gửi riêng cho chủ
+  web, chỉ bản băm SHA-256 lưu trong D1 `app_settings`, không có trong code/GitHub).
+  Kích hoạt xong mã hết hiệu lực, tab Quản trị mở. Ngoài ra có thể cấu hình biến môi trường
+  `ADMIN_EMAILS` (danh sách email cách nhau dấu phẩy) cho Worker.
+- **Pipeline hợp tác**: đã chốt → đã gửi mẫu (shop) → KOC nộp draft → shop góp ý/sửa →
+  đã đăng (KOC) → hoàn thành; timeline + ghi chú + quyền dùng nội dung trong dashboard,
+  đối tác nhận thông báo mỗi lần đổi trạng thái.
+- **Báo cáo hiệu quả tự khai**: KOC nộp link video + views/đơn/GMV cho từng hợp tác;
+  nhà bán hàng xác nhận thì số liệu mới hiện trên hồ sơ KOC (tổng video/đơn/GMV/views
+  đã xác nhận) và dùng để xếp hạng KOC theo hiệu quả (`sort=performance`).
+- **Thư viện nội dung KOC**: video hợp tác đã xác nhận tự vào thư viện kèm quyền sử dụng;
+  KOC tự thêm tối đa 50 video TikTok vào hồ sơ.
+- **Trang chủ**: thống kê thật + KOC nổi bật + job live mới nhất; trạng thái trống có
+  hướng dẫn đăng ký; giao diện responsive mobile.
+- Migration: `migration-2026-12-21-features2.sql` (chỉ thêm bảng/cột: `users.is_admin/hidden`,
+  pipeline trên `collaborations`, `collaboration_events`, `performance_reports`,
+  `koc_contents`, `app_settings`, trạng thái duyệt cho claim/refund/báo cáo).
