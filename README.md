@@ -19,11 +19,10 @@ nhãn "Đã hợp tác thật"). Mở liên hệ Zalo bằng credit.
   Key ảnh lưu trong D1 (`products.image_key`, `users.avatar_key`).
 - URL hiện tại: https://bookaff.bookaff.workers.dev
 
-> **Trạng thái R2:** tài khoản chưa bật R2 (API báo lỗi 10042
-> "Please enable R2 through the Cloudflare Dashboard"). Cần vào
-> Cloudflare Dashboard → R2 → bật R2, tạo bucket `bookaff-images`,
-> rồi deploy lại kèm binding `IMAGES` (đã khai sẵn trong `wrangler.toml`).
-> Trước lúc đó endpoint upload trả 503 kèm thông báo rõ ràng.
+> **Trạng thái R2:** đã bật R2, bucket `bookaff-images` đã tạo và Worker
+> đã deploy kèm binding `IMAGES` (2026-12-21). Upload ảnh sản phẩm đã
+> test thật trên URL public: upload PNG, tải lại qua `/img/<key>` đúng
+> content-type, sản phẩm hiển thị `image_url`; dữ liệu/ảnh test đã xóa sạch.
 
 ## Chạy local
 

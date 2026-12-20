@@ -10,8 +10,7 @@ database_name = "bookaff-db"
 database_id = "467383a8-f929-4594-bdda-976f342bea6e"
 
 # Ảnh sản phẩm/avatar: Cloudflare R2 Object Storage
-# LƯU Ý: cần bật R2 trong Cloudflare Dashboard (mục R2) và tạo bucket
-# "bookaff-images" trước khi deploy kèm binding này.
+# Bucket "bookaff-images" đã tạo, R2 đã bật (2026-12-21).
 [[r2_buckets]]
 binding = "IMAGES"
 bucket_name = "bookaff-images"
