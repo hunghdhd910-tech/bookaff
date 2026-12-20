@@ -63,3 +63,19 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
 > có nguồn (job live từ group Facebook, KOC từ group Facebook/TikTok, đều ghi rõ
 > chưa xác thực/chưa đăng ký) và tài khoản đăng ký thật sau này. Sản phẩm và
 > nhà bán hàng thật chưa có thì để trống.
+
+## Tính năng đợt 2026-12-21 (tham khảo BookMau, ACCESSTRADE, Ecomobi, Hiip, TikTok Shop Affiliate, Collabstr, Aspire, Upfluence, Insense — xem `research/competitor-features.md`)
+
+- **Tìm kiếm/lọc/sắp xếp nâng cao**: sản phẩm (từ khóa, hoa hồng tối thiểu, mẫu miễn phí, sắp xếp hoa hồng/ads/đã bán/giá), KOC/nhà bán hàng (từ khóa, ngành, follower tối thiểu, nhận live, sắp xếp follower/GMV/view/đánh giá), job live (từ khóa, online/tại shop, sắp xếp sắp diễn ra/cát-xê/hoa hồng).
+- **Gói dịch vụ KOC giá upfront** (`koc_packages`, học Collabstr/BookMau): KOC tự tạo tối đa 10 gói video/live/combo, hiện trên hồ sơ.
+- **Brief chuẩn + ứng tuyển có cấu trúc** (học ACCESSTRADE/Aspire/Hiip): sản phẩm có thông điệp chính, lưu ý nên/không nên, quyền dùng nội dung; ứng tuyển kèm concept, báo giá, link video mẫu.
+- **Mời KOC hợp tác** (học TikTok Targeted Plan): nhà bán hàng mời KOC đã đăng ký vào sản phẩm/job live, KOC chấp nhận là chốt hợp tác.
+- **Nhắn tin nội bộ + thông báo trong web**: nhắn được sau khi mở liên hệ hoặc chốt hợp tác; thông báo ứng tuyển/duyệt/lời mời/tin nhắn/feedback.
+- **Lưu yêu thích, thống kê dashboard, lịch live sắp tới, gợi ý KOC theo ngành sản phẩm / gợi ý sản phẩm-job cho KOC.**
+- **Đóng/mở lại đăng ký** sản phẩm và job live (học BookMau xác nhận chốt/đóng yêu cầu).
+- **Nhận hồ sơ cộng đồng (claim)**: chủ kênh gửi minh chứng, quản trị viên xét trước khi gộp — không tự động gộp để tránh mạo danh.
+- **Yêu cầu hoàn credit kèm minh chứng** (học BookMau) khi liên hệ sai/không phản hồi; credit vẫn là credit test.
+- **Báo cáo nội dung** (hồ sơ/sản phẩm/job live), **trang Hỏi đáp & điều khoản/bảo mật**.
+- **Trang chia sẻ công khai có SEO/OG**: `/u/<id>` hồ sơ, `/p/<id>` sản phẩm, `/j/<id>` job live; nút Chia sẻ copy link trên thẻ.
+- **Bảo mật**: API hồ sơ dùng whitelist (không lộ email/credit/Zalo người khác), chặn mở liên hệ hồ sơ cộng đồng, kiểm tra link http/https, chống trừ credit âm.
+- Migration: `migration-2026-12-21-features.sql` (chạy từng câu, ALTER trùng cột thì bỏ qua). Bảng mới: favorites, koc_packages, invites, messages, notifications, claim_requests, refund_requests, content_reports; cột mới: users.area/verified, products.key_message/dos_donts/content_rights/status, applications/live_applications.quote_price/concept/sample_link.
