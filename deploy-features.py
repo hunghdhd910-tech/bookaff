@@ -34,7 +34,7 @@ def cf_execute(code: str):
 
 
 def migrate():
-    mig = (HERE / "migration-2026-12-21-features3.sql").read_text()
+    mig = (HERE / "migration-2026-12-21-features4.sql").read_text()
     lines = [l for l in mig.splitlines() if not l.strip().startswith("--")]
     stmts = [s.strip() for s in "\n".join(lines).split(";\n") if s.strip()]
     code = f"""
@@ -90,7 +90,12 @@ def smoke():
 
     for path, needle in [
         ("/", "Lịch live của tôi"),
-        ("/", "Xuất dữ liệu CSV"),
+        ("/", "Cảnh báo"),
+        ("/", "Giới thiệu bạn bè"),
+        ("/", "Lịch trống nhận live"),
+        ("/", "shareFb"),
+        ("/manifest.webmanifest", "BookAff"),
+        ("/sw.js", "bookaff-v4"),
         ("/robots.txt", "Sitemap:"),
         ("/sitemap.xml", "/u/"),
         ("/api/users?role=koc&sort=performance", '"users"'),
@@ -103,8 +108,8 @@ def smoke():
     status, text = get("/api/stats")
     stats = json.loads(text)["stats"]
     print("stats", stats)
-    assert stats["koc"] >= 43 and stats["live_jobs"] >= 26, stats
-    print("Smoke test passed. Du lieu that con nguyen (KOC>=43, job live>=26).")
+    assert stats["koc"] >= 47 and stats["live_jobs"] >= 30, stats
+    print("Smoke test passed. Du lieu that con nguyen (KOC>=47, job live>=30).")
 
 
 if __name__ == "__main__":

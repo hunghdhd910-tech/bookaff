@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS users (
   community_source_url TEXT DEFAULT '',
   community_source_label TEXT DEFAULT '',
   claimed_community_id INTEGER,
+  referral_code TEXT DEFAULT '',
+  referred_by INTEGER,
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -302,3 +304,45 @@ CREATE INDEX IF NOT EXISTS idx_collabs_live_job ON collaborations(live_job_id);
 CREATE INDEX IF NOT EXISTS idx_users_role_hidden ON users(role, hidden);
 CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
 CREATE INDEX IF NOT EXISTS idx_live_jobs_status ON live_jobs(status);
+
+-- Dot 4 (2026-12-21): canh bao phu hop, gioi thieu, lich trong, chong spam.
+-- (users.referral_code/referred_by them bang migration-2026-12-21-features4.sql khi nang cap DB cu)
+CREATE TABLE IF NOT EXISTS match_alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL CHECK (kind IN ('koc_wants_work','seller_wants_koc')),
+  niche TEXT DEFAULT '',
+  follower_threshold INTEGER DEFAULT 0,
+  accepts_live INTEGER DEFAULT 0,
+  min_commission REAL DEFAULT 0,
+  active INTEGER DEFAULT 1,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS referrals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  referrer_id INTEGER NOT NULL REFERENCES users(id),
+  referee_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
+  code TEXT DEFAULT '',
+  reward_each INTEGER DEFAULT 5,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS availability_slots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  date TEXT NOT NULL,
+  slot TEXT NOT NULL,
+  note TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE(user_id, date, slot)
+);
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY,
+  count INTEGER DEFAULT 0,
+  window_start INTEGER DEFAULT 0,
+  blocked_until INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_alerts_user ON match_alerts(user_id);
+CREATE INDEX IF NOT EXISTS idx_alerts_kind_active ON match_alerts(kind, active);
+CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id);
+CREATE INDEX IF NOT EXISTS idx_availability_user_date ON availability_slots(user_id, date);
+CREATE INDEX IF NOT EXISTS idx_availability_date ON availability_slots(date);

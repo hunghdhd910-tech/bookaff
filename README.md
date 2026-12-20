@@ -131,3 +131,43 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
 - Migration: `migration-2026-12-21-features3.sql` (`users.cover_key`,
   `notifications.dedupe_key` + unique index, các index hiệu năng). Deploy bằng
   `deploy-features.py` (đã trỏ sang migration đợt 3).
+
+## Tính năng đợt 4 — 2026-12-21 (cảnh báo phù hợp, giới thiệu, onboarding, lịch trống, PWA, chống spam)
+
+- **Cảnh báo việc/KOC phù hợp** (`match_alerts`, tối đa 10/người, bật/tắt/xóa trong
+  Khu vực của tôi): KOC lưu ngành + hoa hồng tối thiểu + yêu cầu follower tối đa +
+  có nhận job live hay không → có sản phẩm/job live mới khớp thì nhận thông báo
+  trong web (job live chỉ báo cho KOC đã chọn nhận live và hồ sơ bật Nhận live).
+  Nhà bán hàng lưu ngành + follower tối thiểu + KOC phải nhận live hay không →
+  có KOC mới đăng ký/cập nhật hồ sơ khớp thì nhận thông báo. Chống báo trùng
+  bằng `notifications.dedupe_key`.
+- **Giới thiệu bạn bè** (`referrals`, `users.referral_code/referred_by`): mỗi tài
+  khoản có mã + link riêng `/?ref=BAxxxxxx` trong Khu vực của tôi kèm thống kê
+  lượt giới thiệu/credit đã nhận. Bạn bè đăng ký qua link (form đăng ký tự điền
+  mã) thì **cả hai nhận 5 credit test** (ghi rõ credit test, không phải tiền mặt);
+  mã sai/hồ sơ cộng đồng/tự giới thiệu không được thưởng, mỗi người chỉ được
+  giới thiệu 1 lần.
+- **Onboarding hoàn thiện hồ sơ**: checklist + thanh tiến độ % + gợi ý bước tiếp
+  theo trong Khu vực của tôi. KOC: avatar, ảnh bìa, ngành, khu vực, TikTok, giới
+  thiệu, Zalo ẩn, gói dịch vụ đầu tiên, video thư viện, lịch trống, cảnh báo.
+  Shop: avatar, ảnh bìa, ngành, khu vực, TikTok, giới thiệu, Zalo ẩn, sản phẩm
+  đầu tiên, job live đầu tiên, cảnh báo KOC.
+- **Lịch trống KOC** (`availability_slots`): KOC đánh dấu ngày + khung giờ
+  (sáng/chiều/tối/đêm) trong 30 ngày tới, tự bật Nhận live; lịch hiện trên thẻ
+  KOC và trang hồ sơ chia sẻ `/u/<id>`; mục KOC lọc được theo "Trống lịch ngày"
+  (`GET /api/users?role=koc&available_date=YYYY-MM-DD`).
+- **Chia sẻ nhanh + PWA**: nút Chia sẻ (Web Share API) / Facebook / Zalo / Copy
+  link kèm nội dung mẫu cho hồ sơ, sản phẩm, job live và link giới thiệu (chỉ mở
+  trang chia sẻ khi người dùng bấm, không tự gửi tin ra ngoài). PWA:
+  `/manifest.webmanifest`, `/icon-192.png`, `/icon-512.png`, service worker
+  `/sw.js` (cache vỏ app, không cache API) — cài được lên màn hình chính.
+- **Chống spam/bảo mật** (`rate_limits`): giới hạn tần suất theo tài khoản + IP
+  (IP chỉ lưu bản băm SHA-256): đăng ký 10/giờ/IP, đăng nhập 30/15 phút/IP,
+  đăng sản phẩm/job 20/ngày/tài khoản, nhắn tin 60/giờ/tài khoản, ứng tuyển/mời
+  30/ngày/tài khoản; vượt giới hạn bị tạm khóa (HTTP 429) 15–60 phút. Kiểm tra
+  lại: API danh sách/hồ sơ không lộ email, Zalo, credit của người khác; hồ sơ
+  cộng đồng không mở liên hệ được.
+- Migration: `migration-2026-12-21-features4.sql` (chỉ thêm bảng/cột:
+  `match_alerts`, `referrals`, `availability_slots`, `rate_limits`,
+  `users.referral_code/referred_by` + index). Deploy bằng `deploy-features.py`
+  (migration → upload Worker giữ bindings DB+IMAGES → smoke test).
