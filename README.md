@@ -189,3 +189,33 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
   62 KOC, 30 cơ hội hợp tác cộng đồng, 30 job live, 0 shop đăng ký.
 - Import bằng `import-community.py` (chống trùng source_url/handle, không
   SĐT/Zalo/email). File Excel chi tiết cập nhật theo dữ liệu trên web.
+
+## Nâng cấp giao diện — 2026-12-21 (button theo cấp độ + tác vụ nhanh)
+
+- **Hệ thống button 3 cấp, càng quan trọng càng to**: nút chính (Đăng ký, Đăng
+  sản phẩm/job live, Ứng tuyển, Mời hợp tác, Mở liên hệ, Gửi tin nhắn, Duyệt)
+  cao 52–60px, chữ 16–18px đậm, màu gradient hồng, bo góc 14–16px, bóng nhẹ,
+  full-width trong thẻ/form và trên mobile; nút phụ (Xem hồ sơ, Xem nhanh, Lọc,
+  Chia sẻ, Yêu thích) cao 44px viền nhạt; nút nhỏ ít quan trọng (Báo cáo, Xóa,
+  Đóng đăng ký, Bỏ lưu, Đăng xuất) cao 36px, chữ 13px, màu nhạt. Menu chính
+  dạng pill 48–50px, chip lọc nhanh 44px, vùng chạm tối thiểu 44px cho nút
+  chính/phụ, focus ring rõ cho bàn phím.
+- **Hero trang chủ** gradient tối với thống kê thật dạng thẻ số (KOC, KOC nhận
+  live, job live, cơ hội/sản phẩm, hợp tác) và 2 nút chính lớn theo vai trò:
+  khách thấy "Tôi là KOC" / "Tôi là nhà bán hàng" (mở form đăng ký chọn sẵn
+  vai), shop thấy Đăng sản phẩm / Đăng job live, KOC thấy Tìm sản phẩm /
+  Ứng tuyển job live.
+- **Tác vụ nhanh (quick actions)** thẻ lớn theo vai trò ở trang chủ và đầu
+  Khu vực của tôi; **nút nổi "Đăng tin nhanh"** cho nhà bán hàng (mở menu
+  Đăng sản phẩm / Đăng job live), KOC có nút nổi Tìm job live; nút cuộn lên
+  đầu trang; phím tắt `/` hoặc `Ctrl+K` nhảy tới ô tìm kiếm, `Esc` đóng hộp
+  thoại.
+- **Chip lọc nhanh**: sản phẩm (hoa hồng từ 10%, mẫu miễn phí, mùa đông/hè),
+  KOC (nhận live, follower 100K/1 triệu, hiệu quả đã xác nhận), job live
+  (online, tại shop, cát-xê cao) + bỏ lọc nhanh.
+- **Xem nhanh (quick view)**: nút 👁️ trên thẻ KOC/sản phẩm/job live mở hộp
+  thoại tóm tắt kèm nút chính lớn mở trang đầy đủ/bài gốc, đóng bằng ✕, bấm
+  nền hoặc Esc; trên mobile hộp thoại trượt từ dưới.
+- Thẻ nội dung bo góc 18px, bóng + hover nhấc nhẹ, trạng thái trống có biểu
+  tượng và nút hành động lớn, form input cao 48px chữ 16px, trang chia sẻ
+  `/u /p /j` nút CTA chính cao 58px. Service worker cache `bookaff-v5-ui`.

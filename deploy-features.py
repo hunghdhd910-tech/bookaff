@@ -94,6 +94,10 @@ def smoke():
         ("/", "Giới thiệu bạn bè"),
         ("/", "Lịch trống nhận live"),
         ("/", "shareFb"),
+        ("/", "btn-xl"),
+        ("/", "quickView"),
+        ("/", "Tôi là KOC"),
+        ("/", "Đăng tin nhanh"),
         ("/manifest.webmanifest", "BookAff"),
         ("/sw.js", "bookaff-v4"),
         ("/robots.txt", "Sitemap:"),
@@ -108,8 +112,8 @@ def smoke():
     status, text = get("/api/stats")
     stats = json.loads(text)["stats"]
     print("stats", stats)
-    assert stats["koc"] >= 47 and stats["live_jobs"] >= 30, stats
-    print("Smoke test passed. Du lieu that con nguyen (KOC>=47, job live>=30).")
+    assert stats["koc"] >= 62 and stats["live_jobs"] >= 30 and stats["products"] >= 30, stats
+    print("Smoke test passed. Du lieu that con nguyen (KOC>=62, job live>=30, san pham/co hoi>=30).")
 
 
 if __name__ == "__main__":
