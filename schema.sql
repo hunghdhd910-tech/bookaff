@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS products (
   key_message TEXT DEFAULT '',
   dos_donts TEXT DEFAULT '',
   content_rights TEXT DEFAULT '',
+  brand_name TEXT DEFAULT '',
+  source_url TEXT DEFAULT '',
+  source_label TEXT DEFAULT '',
   status TEXT DEFAULT 'open',
   created_at TEXT DEFAULT (datetime('now'))
 );

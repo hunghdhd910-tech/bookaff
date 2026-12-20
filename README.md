@@ -171,3 +171,21 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
   `match_alerts`, `referrals`, `availability_slots`, `rate_limits`,
   `users.referral_code/referred_by` + index). Deploy bằng `deploy-features.py`
   (migration → upload Worker giữ bindings DB+IMAGES → smoke test).
+
+## Dữ liệu đợt 5 — 2026-12-21 (cơ hội hợp tác cộng đồng + thêm KOC TikTok)
+
+- **Cơ hội hợp tác từ cộng đồng**: bài brand/shop đăng tuyển KOC review/affiliate
+  trong group Facebook Booking KOC/KOL Review TikTokshop được tổng hợp thành
+  mục sản phẩm gắn tài khoản hệ thống `[Cộng đồng] Cơ hội hợp tác Facebook`,
+  nhãn "Từ group Facebook · Chưa xác thực" + link bài gốc, liên hệ qua bài gốc
+  (không ứng tuyển nội bộ, API chặn ứng tuyển). `products` thêm cột
+  `brand_name`, `source_url`, `source_label`
+  (`migration-2026-12-21-features5.sql`). % hoa hồng/% ads/giá/follower chỉ
+  điền khi bài nêu rõ, còn lại hiển thị "chưa nêu". Đợt này thêm 30 cơ hội
+  (22 bài nêu tên thương hiệu/shop, 10 bài nêu % hoa hồng, 4 bài nêu % ads,
+  20 bài có mẫu miễn phí).
+- **KOC TikTok bổ sung** 15 hồ sơ ngành thời trang nam/nữ và thể thao/fitness,
+  nhãn "Từ TikTok · Chưa xác thực", chống trùng handle. Tổng dữ liệu thật:
+  62 KOC, 30 cơ hội hợp tác cộng đồng, 30 job live, 0 shop đăng ký.
+- Import bằng `import-community.py` (chống trùng source_url/handle, không
+  SĐT/Zalo/email). File Excel chi tiết cập nhật theo dữ liệu trên web.

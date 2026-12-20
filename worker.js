@@ -593,6 +593,7 @@ async function api(req, env, url) {
       (SELECT COUNT(*) FROM users WHERE role='koc' AND COALESCE(hidden,0)=0) AS koc,
       (SELECT COUNT(*) FROM users WHERE role='seller' AND (source_label='' OR source_label IS NULL)) AS sellers,
       (SELECT COUNT(*) FROM products WHERE status='open') AS products,
+      (SELECT COUNT(*) FROM products WHERE status='open' AND COALESCE(source_label,'')<>'') AS community_products,
       (SELECT COUNT(*) FROM live_jobs WHERE status='open') AS live_jobs,
       (SELECT COUNT(*) FROM collaborations) AS collaborations,
       (SELECT COUNT(*) FROM users WHERE role='koc' AND accepts_live=1 AND COALESCE(hidden,0)=0) AS koc_live`).first();
@@ -650,7 +651,7 @@ async function api(req, env, url) {
         myApp = await env.DB.prepare('SELECT status FROM applications WHERE product_id=? AND koc_id=?').bind(p.id, me.id).first();
       }
       const sellerProducts = await env.DB.prepare('SELECT COUNT(*) AS n FROM products WHERE seller_id=?').bind(p.seller_id).first();
-      products.push({ ...p, ads_percent: p.ads_percent || 0, image_url: p.image_key ? '/img/' + p.image_key : '', season_label: SEASONS[p.season] || p.season, seller_rating: stats.rating, seller_feedback_count: stats.feedback_count, seller_niche: seller.niche || '', seller_tiktok: seller.tiktok || '', seller_avatar_url: seller.avatar_key ? '/img/' + seller.avatar_key : '', seller_product_count: sellerProducts.n, application_count: cnt.n, my_application: myApp ? myApp.status : null, seller_zalo: (!seller.source_label && await canSeeContact(env, me, p.seller_id)) ? seller.zalo : '', is_favorite: favProducts.has(p.id) });
+      products.push({ ...p, ads_percent: p.ads_percent || 0, image_url: p.image_key ? '/img/' + p.image_key : '', season_label: SEASONS[p.season] || p.season, seller_rating: stats.rating, seller_feedback_count: stats.feedback_count, seller_niche: seller.niche || '', seller_tiktok: seller.tiktok || '', seller_avatar_url: seller.avatar_key ? '/img/' + seller.avatar_key : '', seller_product_count: sellerProducts.n, application_count: cnt.n, my_application: myApp ? myApp.status : null, seller_zalo: (!seller.source_label && !p.source_label && await canSeeContact(env, me, p.seller_id)) ? seller.zalo : '', is_favorite: favProducts.has(p.id) });
     }
     const cats = await env.DB.prepare("SELECT DISTINCT category FROM products WHERE category<>''").all();
     return json({ products, categories: cats.results.map(r => r.category) });
@@ -679,6 +680,7 @@ async function api(req, env, url) {
     if (limited) return limited;
     const product = await env.DB.prepare('SELECT * FROM products WHERE id=?').bind(+applyMatch[1]).first();
     if (!product) return err('Không tìm thấy sản phẩm', 404);
+    if (product.source_label) return err('Cơ hội hợp tác cộng đồng: hãy liên hệ qua bài đăng gốc.');
     if (product.status === 'closed') return err('Sản phẩm đã đóng đăng ký');
     try {
       await env.DB.prepare('INSERT INTO applications (product_id,koc_id,message,quote_price,concept,sample_link) VALUES (?,?,?,?,?,?)')
@@ -1522,8 +1524,10 @@ function clientApp() {
   function productCard(p) {
     return `<div class="card">
       ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" style="width:100%;height:180px;object-fit:cover;border-radius:8px">` : ''}
-      <h3>${esc(p.name)} <span class="badge">${esc(p.season_label)}</span></h3>
+      <h3>${esc(p.name)} <span class="badge">${esc(p.season_label)}</span>${p.source_label ? ' <span class="badge" style="background:#ffedd5;color:#9a3412">' + esc(p.source_label) + '</span>' : ''}</h3>
       <p class="muted">${esc(p.category || '')}</p>
+      ${p.source_label ? `<p class="muted">Cơ hội hợp tác từ cộng đồng — thông tin chưa xác thực${p.brand_name ? ', thương hiệu/shop: <b>' + esc(p.brand_name) + '</b>' : ', bài đăng không nêu tên shop'}.</p>` : ''}
+      ${p.source_url ? `<p><a href="${safeHref(p.source_url)}" target="_blank" rel="noopener">Xem bài gốc</a> <span class="muted">— liên hệ nhà tuyển dụng qua bài đăng gốc</span></p>` : ''}
       <div style="display:flex;gap:10px;align-items:center;background:#f9fafb;border:1px solid #eef0f3;border-radius:10px;padding:10px;margin:8px 0">
         ${p.seller_avatar_url ? `<img src="${esc(p.seller_avatar_url)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:50%">` : ''}
         <div style="flex:1"><div class="muted" style="font-size:12px">Nhà bán hàng</div>
@@ -1531,9 +1535,9 @@ function clientApp() {
         <div class="muted">${esc(p.seller_niche || '')}${p.seller_tiktok ? ' · ' + esc(p.seller_tiktok) : ''} · ${p.seller_product_count || 0} sản phẩm</div></div>
         <button class="ghost" onclick="showSeller(${p.seller_id})">Xem shop</button>
       </div>
-      <p>Giá: <b>${fmt(p.price)}đ</b> · Đã bán: <b>${fmt(p.sold)}</b></p>
-      <p style="font-size:16px">Hoa hồng: <b style="color:#fe2c55">${p.commission}%</b> · Ads: <b style="color:#2563eb">${p.ads_percent || 0}%</b></p>
-      <p>${p.free_sample ? '✅ Mẫu miễn phí' : 'Không gửi mẫu'} · ${p.spark ? '✅ Hỗ trợ Spark Ads' : 'Không Spark Ads'} · Cần ${p.koc_needed} KOC · Follower tối thiểu ${fmt(p.min_followers)}</p>
+      ${p.source_label ? (p.price ? `<p>Giá: <b>${fmt(p.price)}đ</b></p>` : '') : `<p>Giá: <b>${fmt(p.price)}đ</b> · Đã bán: <b>${fmt(p.sold)}</b></p>`}
+      <p style="font-size:16px">Hoa hồng: <b style="color:#fe2c55">${p.commission ? p.commission + '%' : 'chưa nêu'}</b> · Ads: <b style="color:#2563eb">${p.ads_percent ? p.ads_percent + '%' : 'chưa nêu'}</b></p>
+      <p>${p.free_sample ? '✅ Mẫu miễn phí' : (p.source_label ? 'Mẫu miễn phí: chưa nêu' : 'Không gửi mẫu')} · ${p.spark ? '✅ Hỗ trợ Spark Ads' : (p.source_label ? 'Spark Ads: chưa nêu' : 'Không Spark Ads')}${p.source_label ? '' : ' · Cần ' + p.koc_needed + ' KOC'} · Follower tối thiểu ${p.min_followers ? fmt(p.min_followers) : 'chưa nêu'}</p>
       ${p.deadline ? `<p>Hạn đăng ký: ${esc(p.deadline)}</p>` : ''}
       ${p.requirements ? `<p>Yêu cầu: ${esc(p.requirements)}</p>` : ''}
       ${p.key_message ? `<p>🎯 Thông điệp chính: ${esc(p.key_message)}</p>` : ''}
@@ -1542,9 +1546,9 @@ function clientApp() {
       ${p.description ? `<p class="muted">${esc(p.description)}</p>` : ''}
       ${p.status === 'closed' ? '<p><span class="badge" style="background:#f3f4f6;color:#6b7280">Đã đóng đăng ký</span></p>' : ''}
       ${p.tiktok_link ? `<p><a href="${safeHref(p.tiktok_link)}" target="_blank" rel="noopener">Link TikTok Shop</a></p>` : ''}
-      <p class="muted">${p.application_count} KOC đã đăng ký</p>
+      ${p.source_label ? '' : `<p class="muted">${p.application_count} KOC đã đăng ký</p>`}
       ${p.seller_zalo ? `<p>Zalo nhà bán hàng: <b>${esc(p.seller_zalo)}</b></p>` : ''}
-      ${me && me.role === 'koc' && p.status !== 'closed' ? (p.my_application ? `<p class="badge">Đã đăng ký: ${esc(p.my_application)}</p>` : `<button onclick="showApplyForm('product',${p.id})">Đăng ký review</button><div id="apply-product-${p.id}"></div>`) : ''}
+      ${p.source_url ? '' : (me && me.role === 'koc' && p.status !== 'closed' ? (p.my_application ? `<p class="badge">Đã đăng ký: ${esc(p.my_application)}</p>` : `<button onclick="showApplyForm('product',${p.id})">Đăng ký review</button><div id="apply-product-${p.id}"></div>`) : '')}
       ${favBtn('product', p.id, p.is_favorite)} ${shareBtn('/p/' + p.id, 'Tuyển KOC review: ' + p.name + ' (hoa hồng ' + p.commission + '%, ads ' + (p.ads_percent || 0) + '%)')}
       ${me ? `<button class="ghost" onclick="reportContent('product',${p.id})">Báo cáo</button>` : ''}
     </div>`;
@@ -2280,13 +2284,13 @@ async function shareRoute(req, env, url) {
   if (m[1] === 'p') {
     const pr = await env.DB.prepare('SELECT p.*, u.name AS seller_name FROM products p JOIN users u ON u.id=p.seller_id WHERE p.id=?').bind(id).first();
     if (!pr) return new Response('Không tìm thấy sản phẩm', { status: 404 });
-    const desc = `Hoa hồng ${pr.commission}% · Ads ${pr.ads_percent || 0}% · ${pr.category || ''} · Shop ${pr.seller_name} tuyển KOC review trên BookAff`;
+    const desc = `Hoa hồng ${pr.commission ? pr.commission + '%' : 'chưa nêu'} · Ads ${pr.ads_percent ? pr.ads_percent + '%' : 'chưa nêu'} · ${pr.category || ''} · ${pr.brand_name || pr.seller_name} tuyển KOC review trên BookAff`;
     return sharePage(pr.name, desc,
-      `<div class="body" style="padding-top:22px"><h1>${escHtml(pr.name)} <span class="badge">${escHtml(SEASONS[pr.season] || pr.season)}</span></h1>
-       <p class="muted">${escHtml(pr.category || '')} · Nhà bán hàng: <b>${escHtml(pr.seller_name)}</b></p>
-       <p>Giá: <b>${(pr.price || 0).toLocaleString('vi-VN')}đ</b> · Hoa hồng: <b>${pr.commission}%</b> · Ads: <b>${pr.ads_percent || 0}%</b>${pr.free_sample ? ' · ✅ Mẫu miễn phí' : ''}</p>
+      `<div class="body" style="padding-top:22px"><h1>${escHtml(pr.name)} <span class="badge">${escHtml(SEASONS[pr.season] || pr.season)}</span>${pr.source_label ? ' <span class="badge">' + escHtml(pr.source_label) + '</span>' : ''}</h1>
+       <p class="muted">${escHtml(pr.category || '')} · Nhà bán hàng: <b>${escHtml(pr.brand_name || pr.seller_name)}</b>${pr.source_label ? ' · Cơ hội hợp tác từ cộng đồng, chưa xác thực' : ''}</p>
+       <p>${pr.price ? 'Giá: <b>' + pr.price.toLocaleString('vi-VN') + 'đ</b> · ' : ''}Hoa hồng: <b>${pr.commission ? pr.commission + '%' : 'chưa nêu'}</b> · Ads: <b>${pr.ads_percent ? pr.ads_percent + '%' : 'chưa nêu'}</b>${pr.free_sample ? ' · ✅ Mẫu miễn phí' : ''}</p>
        <p>${escHtml(pr.description || '')}</p>
-       <div class="cta"><a class="btn" href="/?tab=products">Đăng ký review trên BookAff</a><a class="btn ghost" href="/u/${pr.seller_id}">Xem hồ sơ shop</a></div></div>`,
+       <div class="cta">${pr.source_url ? '<a class="btn" href="' + escHtml(safeUrl(pr.source_url)) + '" rel="noopener" target="_blank">Xem bài gốc để liên hệ</a>' : '<a class="btn" href="/?tab=products">Đăng ký review trên BookAff</a>'}<a class="btn ghost" href="/?tab=products">Xem cơ hội khác trên BookAff</a></div></div>`,
       origin + '/p/' + id, { image: pr.image_key ? origin + '/img/' + pr.image_key : '' });
   }
   const j = await env.DB.prepare('SELECT j.*, u.name AS seller_name FROM live_jobs j JOIN users u ON u.id=j.seller_id WHERE j.id=?').bind(id).first();
