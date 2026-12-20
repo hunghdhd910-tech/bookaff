@@ -121,10 +121,11 @@ async function api(req, env, url) {
     const salt = randHex(16);
     const hash = await hashPassword(password, salt);
     const r = await env.DB.prepare(
-      `INSERT INTO users (role,name,email,pass_hash,salt,niche,tiktok,followers,avg_views,gmv,zalo,bio,credits)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,10)`
+      `INSERT INTO users (role,name,email,pass_hash,salt,niche,tiktok,followers,avg_views,gmv,zalo,bio,credits,accepts_live)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,10,?)`
     ).bind(role, name, email.toLowerCase(), hash, salt, body.niche || '', body.tiktok || '',
-      +body.followers || 0, +body.avg_views || 0, +body.gmv || 0, body.zalo || '', body.bio || '').run();
+      +body.followers || 0, +body.avg_views || 0, +body.gmv || 0, body.zalo || '', body.bio || '',
+      role === 'koc' && body.accepts_live ? 1 : 0).run();
     const cookie = await makeSession(env, r.meta.last_row_id);
     const user = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(r.meta.last_row_id).first();
     return json({ user: await decorateUser(env, user, user) }, 200, { 'set-cookie': cookie });
@@ -145,16 +146,20 @@ async function api(req, env, url) {
   if (path === '/api/profile' && method === 'PUT') {
     if (!me) return err('Chưa đăng nhập', 401);
     await env.DB.prepare(
-      'UPDATE users SET name=?,niche=?,tiktok=?,followers=?,avg_views=?,gmv=?,zalo=?,bio=? WHERE id=?'
+      'UPDATE users SET name=?,niche=?,tiktok=?,followers=?,avg_views=?,gmv=?,zalo=?,bio=?,accepts_live=? WHERE id=?'
     ).bind(body.name || me.name, body.niche ?? me.niche, body.tiktok ?? me.tiktok,
-      +body.followers || 0, +body.avg_views || 0, +body.gmv || 0, body.zalo ?? me.zalo, body.bio ?? me.bio, me.id).run();
+      +body.followers || 0, +body.avg_views || 0, +body.gmv || 0, body.zalo ?? me.zalo, body.bio ?? me.bio,
+      me.role === 'koc' ? (body.accepts_live ? 1 : 0) : (me.accepts_live || 0), me.id).run();
     const user = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(me.id).first();
     return json({ user: await decorateUser(env, user, user) });
   }
   if (path === '/api/users' && method === 'GET') {
     const role = url.searchParams.get('role');
     if (!['seller', 'koc'].includes(role)) return err('Thiếu vai trò');
-    const rows = await env.DB.prepare('SELECT * FROM users WHERE role=? ORDER BY id DESC').bind(role).all();
+    const liveOnly = url.searchParams.get('accepts_live') === '1';
+    const rows = liveOnly
+      ? await env.DB.prepare('SELECT * FROM users WHERE role=? AND accepts_live=1 ORDER BY id DESC').bind(role).all()
+      : await env.DB.prepare('SELECT * FROM users WHERE role=? ORDER BY id DESC').bind(role).all();
     const users = [];
     for (const u of rows.results) users.push(await decorateUser(env, me, u));
     return json({ users });
@@ -182,8 +187,10 @@ async function api(req, env, url) {
     const season = url.searchParams.get('season') || '';
     const category = url.searchParams.get('category') || '';
     const q = url.searchParams.get('q') || '';
+    const sellerId = +url.searchParams.get('seller_id') || 0;
     let sql = 'SELECT p.*, u.name AS seller_name FROM products p JOIN users u ON u.id=p.seller_id WHERE 1=1';
     const binds = [];
+    if (sellerId) { sql += ' AND p.seller_id=?'; binds.push(sellerId); }
     if (season) { sql += ' AND p.season=?'; binds.push(season); }
     if (category) { sql += ' AND p.category=?'; binds.push(category); }
     if (q) { sql += ' AND p.name LIKE ?'; binds.push('%' + q + '%'); }
@@ -198,7 +205,8 @@ async function api(req, env, url) {
       if (me && me.role === 'koc') {
         myApp = await env.DB.prepare('SELECT status FROM applications WHERE product_id=? AND koc_id=?').bind(p.id, me.id).first();
       }
-      products.push({ ...p, image_url: p.image_key ? '/img/' + p.image_key : '', season_label: SEASONS[p.season] || p.season, seller_rating: stats.rating, seller_feedback_count: stats.feedback_count, application_count: cnt.n, my_application: myApp ? myApp.status : null, seller_zalo: (await canSeeContact(env, me, p.seller_id)) ? seller.zalo : '' });
+      const sellerProducts = await env.DB.prepare('SELECT COUNT(*) AS n FROM products WHERE seller_id=?').bind(p.seller_id).first();
+      products.push({ ...p, ads_percent: p.ads_percent || 0, image_url: p.image_key ? '/img/' + p.image_key : '', season_label: SEASONS[p.season] || p.season, seller_rating: stats.rating, seller_feedback_count: stats.feedback_count, seller_niche: seller.niche || '', seller_tiktok: seller.tiktok || '', seller_avatar_url: seller.avatar_key ? '/img/' + seller.avatar_key : '', seller_product_count: sellerProducts.n, application_count: cnt.n, my_application: myApp ? myApp.status : null, seller_zalo: (await canSeeContact(env, me, p.seller_id)) ? seller.zalo : '' });
     }
     const cats = await env.DB.prepare("SELECT DISTINCT category FROM products WHERE category<>''").all();
     return json({ products, categories: cats.results.map(r => r.category) });
@@ -208,9 +216,9 @@ async function api(req, env, url) {
     if (!body.name) return err('Cần tên sản phẩm');
     const season = SEASONS[body.season] ? body.season : 'all';
     const r = await env.DB.prepare(
-      `INSERT INTO products (seller_id,name,season,category,price,commission,free_sample,spark,koc_needed,min_followers,sold,tiktok_link,deadline,requirements,description)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-    ).bind(me.id, body.name, season, body.category || '', +body.price || 0, +body.commission || 0,
+      `INSERT INTO products (seller_id,name,season,category,price,commission,ads_percent,free_sample,spark,koc_needed,min_followers,sold,tiktok_link,deadline,requirements,description)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).bind(me.id, body.name, season, body.category || '', +body.price || 0, +body.commission || 0, +body.ads_percent || 0,
       body.free_sample ? 1 : 0, body.spark ? 1 : 0, +body.koc_needed || 1, +body.min_followers || 0,
       +body.sold || 0, body.tiktok_link || '', body.deadline || '', body.requirements || '', body.description || '').run();
     return json({ ok: true, id: r.meta.last_row_id });
@@ -226,9 +234,53 @@ async function api(req, env, url) {
     } catch (e) { return err('Bạn đã đăng ký sản phẩm này rồi'); }
     return json({ ok: true });
   }
+  if (path === '/api/live-jobs' && method === 'GET') {
+    const category = url.searchParams.get('category') || '';
+    const q = url.searchParams.get('q') || '';
+    let sql = 'SELECT j.*, u.name AS seller_name FROM live_jobs j JOIN users u ON u.id=j.seller_id WHERE 1=1';
+    const binds = [];
+    if (category) { sql += ' AND j.category=?'; binds.push(category); }
+    if (q) { sql += ' AND j.title LIKE ?'; binds.push('%' + q + '%'); }
+    sql += ' ORDER BY j.live_at ASC, j.id DESC';
+    const rows = await env.DB.prepare(sql).bind(...binds).all();
+    const jobs = [];
+    for (const j of rows.results) {
+      const seller = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(j.seller_id).first();
+      const stats = await ratingStats(env, j.seller_id);
+      const cnt = await env.DB.prepare('SELECT COUNT(*) AS n FROM live_applications WHERE job_id=?').bind(j.id).first();
+      let myApp = null;
+      if (me && me.role === 'koc') myApp = await env.DB.prepare('SELECT status FROM live_applications WHERE job_id=? AND koc_id=?').bind(j.id, me.id).first();
+      jobs.push({ ...j, seller_rating: stats.rating, seller_feedback_count: stats.feedback_count, seller_niche: seller.niche || '', seller_avatar_url: seller.avatar_key ? '/img/' + seller.avatar_key : '', application_count: cnt.n, my_application: myApp ? myApp.status : null, seller_zalo: (await canSeeContact(env, me, j.seller_id)) ? seller.zalo : '' });
+    }
+    const cats = await env.DB.prepare("SELECT DISTINCT category FROM live_jobs WHERE category<>''").all();
+    return json({ jobs, categories: cats.results.map(r => r.category) });
+  }
+  if (path === '/api/live-jobs' && method === 'POST') {
+    if (!me || me.role !== 'seller') return err('Chỉ nhà bán hàng mới đăng được job live', 403);
+    if (!body.title) return err('Cần tiêu đề job live');
+    const r = await env.DB.prepare(
+      `INSERT INTO live_jobs (seller_id,title,category,product_name,live_at,duration_min,location,online,fee,commission,min_followers,requirements,description)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).bind(me.id, body.title, body.category || '', body.product_name || '', body.live_at || '',
+      +body.duration_min || 60, body.location || '', body.online ? 1 : 0, +body.fee || 0,
+      +body.commission || 0, +body.min_followers || 0, body.requirements || '', body.description || '').run();
+    return json({ ok: true, id: r.meta.last_row_id });
+  }
+  const liveApplyMatch = path.match(/^\/api\/live-jobs\/(\d+)\/apply$/);
+  if (liveApplyMatch && method === 'POST') {
+    if (!me || me.role !== 'koc') return err('Chỉ KOC mới ứng tuyển job live được', 403);
+    if (!me.accepts_live) return err('Bạn chưa bật "Nhận live" trong hồ sơ. Hãy sửa hồ sơ và bật Nhận live trước khi ứng tuyển.');
+    const job = await env.DB.prepare('SELECT * FROM live_jobs WHERE id=?').bind(+liveApplyMatch[1]).first();
+    if (!job) return err('Không tìm thấy job live', 404);
+    try {
+      await env.DB.prepare('INSERT INTO live_applications (job_id,koc_id,message) VALUES (?,?,?)')
+        .bind(job.id, me.id, body.message || '').run();
+    } catch (e) { return err('Bạn đã ứng tuyển job live này rồi'); }
+    return json({ ok: true });
+  }
   if (path === '/api/dashboard' && method === 'GET') {
     if (!me) return err('Chưa đăng nhập', 401);
-    const out = { my_products: [], my_applications: [], collaborations: [] };
+    const out = { my_products: [], my_applications: [], my_live_jobs: [], my_live_applications: [], collaborations: [] };
     if (me.role === 'seller') {
       const prods = await env.DB.prepare('SELECT * FROM products WHERE seller_id=? ORDER BY id DESC').bind(me.id).all();
       for (const p of prods.results) {
@@ -242,14 +294,31 @@ async function api(req, env, url) {
         }
         out.my_products.push({ ...p, season_label: SEASONS[p.season] || p.season, applications: enriched });
       }
+      const jobs = await env.DB.prepare('SELECT * FROM live_jobs WHERE seller_id=? ORDER BY live_at ASC, id DESC').bind(me.id).all();
+      for (const j of jobs.results) {
+        const apps = await env.DB.prepare(
+          'SELECT a.*, u.name AS koc_name, u.tiktok, u.followers, u.avg_views, u.gmv, u.niche, u.accepts_live FROM live_applications a JOIN users u ON u.id=a.koc_id WHERE a.job_id=? ORDER BY a.id DESC'
+        ).bind(j.id).all();
+        const enriched = [];
+        for (const a of apps.results) {
+          const stats = await ratingStats(env, a.koc_id);
+          enriched.push({ ...a, koc_rating: stats.rating, koc_feedback_count: stats.feedback_count });
+        }
+        out.my_live_jobs.push({ ...j, applications: enriched });
+      }
     } else {
       const apps = await env.DB.prepare(
         'SELECT a.*, p.name AS product_name, p.season, u.name AS seller_name FROM applications a JOIN products p ON p.id=a.product_id JOIN users u ON u.id=p.seller_id WHERE a.koc_id=? ORDER BY a.id DESC'
       ).bind(me.id).all();
       out.my_applications = apps.results.map(a => ({ ...a, season_label: SEASONS[a.season] || a.season }));
+      const liveApps = await env.DB.prepare(
+        'SELECT a.*, j.title AS job_title, j.live_at, u.name AS seller_name FROM live_applications a JOIN live_jobs j ON j.id=a.job_id JOIN users u ON u.id=j.seller_id WHERE a.koc_id=? ORDER BY a.id DESC'
+      ).bind(me.id).all();
+      out.my_live_applications = liveApps.results;
     }
     const collabs = await env.DB.prepare(
-      `SELECT c.*, p.name AS product_name FROM collaborations c JOIN products p ON p.id=c.product_id
+      `SELECT c.*, COALESCE(p.name, 'Job Live: ' || j.title) AS product_name FROM collaborations c
+       LEFT JOIN products p ON p.id=c.product_id LEFT JOIN live_jobs j ON j.id=c.live_job_id
        WHERE c.seller_id=? OR c.koc_id=? ORDER BY c.id DESC`
     ).bind(me.id, me.id).all();
     for (const c of collabs.results) {
@@ -288,6 +357,25 @@ async function api(req, env, url) {
     }
     return json({ ok: true });
   }
+  const liveAppMatch = path.match(/^\/api\/live-applications\/(\d+)\/(approve|reject)$/);
+  if (liveAppMatch && method === 'POST') {
+    if (!me || me.role !== 'seller') return err('Chỉ nhà bán hàng mới duyệt được', 403);
+    const app = await env.DB.prepare(
+      'SELECT a.*, j.seller_id FROM live_applications a JOIN live_jobs j ON j.id=a.job_id WHERE a.id=?'
+    ).bind(+liveAppMatch[1]).first();
+    if (!app || app.seller_id !== me.id) return err('Không tìm thấy ứng tuyển job live', 404);
+    if (liveAppMatch[2] === 'reject') {
+      await env.DB.prepare("UPDATE live_applications SET status='rejected' WHERE id=?").bind(app.id).run();
+      return json({ ok: true });
+    }
+    await env.DB.prepare("UPDATE live_applications SET status='approved' WHERE id=?").bind(app.id).run();
+    const existing = await env.DB.prepare('SELECT id FROM collaborations WHERE live_application_id=?').bind(app.id).first();
+    if (!existing) {
+      await env.DB.prepare('INSERT INTO collaborations (product_id,live_job_id,seller_id,koc_id,live_application_id) VALUES (NULL,?,?,?,?)')
+        .bind(app.job_id, me.id, app.koc_id, app.id).run();
+    }
+    return json({ ok: true });
+  }
   const collabMatch = path.match(/^\/api\/collaborations\/(\d+)\/(complete|feedback)$/);
   if (collabMatch && method === 'POST') {
     if (!me) return err('Chưa đăng nhập', 401);
@@ -318,9 +406,9 @@ async function api(req, env, url) {
     const userId = +url.searchParams.get('user_id');
     if (!userId) return err('Thiếu user_id');
     const rows = await env.DB.prepare(
-      `SELECT f.*, u.name AS from_name, u.role AS from_role, p.name AS product_name
+      `SELECT f.*, u.name AS from_name, u.role AS from_role, COALESCE(p.name, 'Job Live: ' || j.title) AS product_name
        FROM feedbacks f JOIN users u ON u.id=f.from_user
-       JOIN collaborations c ON c.id=f.collab_id JOIN products p ON p.id=c.product_id
+       JOIN collaborations c ON c.id=f.collab_id LEFT JOIN products p ON p.id=c.product_id LEFT JOIN live_jobs j ON j.id=c.live_job_id
        WHERE f.to_user=? AND (SELECT COUNT(*) FROM feedbacks f2 WHERE f2.collab_id=f.collab_id) >= 2
        ORDER BY f.id DESC`
     ).bind(userId).all();
@@ -348,7 +436,7 @@ function clientApp() {
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = n => (+n || 0).toLocaleString('vi-VN');
-  let me = null, seasons = {}, criteria = {}, unlockCost = 2, tab = 'products', seasonFilter = '', categoryFilter = '';
+  let me = null, seasons = {}, criteria = {}, unlockCost = 2, tab = 'products', seasonFilter = '', categoryFilter = '', liveFilter = false, liveCategoryFilter = '';
   async function api(path, opts) {
     const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
     const data = await r.json().catch(() => ({}));
@@ -361,13 +449,14 @@ function clientApp() {
     const roleLabel = u.role === 'seller' ? 'Nhà bán hàng' : 'KOC';
     return `<div class="card">
       ${u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:50%">` : ''}
-      <h3>${esc(u.name)} <span class="badge">${roleLabel}</span></h3>
+      <h3>${esc(u.name)} <span class="badge">${roleLabel}</span>${u.role === 'koc' ? (u.accepts_live ? ' <span class="badge" style="background:#dcfce7;color:#15803d">🔴 Nhận live</span>' : ' <span class="badge" style="background:#f3f4f6;color:#6b7280">Không nhận live</span>') : ''}</h3>
       <p class="muted">${esc(u.niche || '')} ${u.tiktok ? '· TikTok: ' + esc(u.tiktok) : ''}</p>
       <p>Follower: <b>${fmt(u.followers)}</b> · View TB: <b>${fmt(u.avg_views)}</b> · GMV: <b>${fmt(u.gmv)}đ</b></p>
       ${u.role === 'seller' ? `<p>Sản phẩm đang đăng: <b>${u.product_count || 0}</b></p>` : ''}
       <p>${stars(u.rating)} (${u.feedback_count || 0} feedback)${u.want_again_pct != null ? ' · ' + u.want_again_pct + '% muốn hợp tác lại' : ''}</p>
       <p class="muted">${esc(u.bio || '')}</p>
       ${u.contact_unlocked && u.zalo ? `<p>Zalo: <b>${esc(u.zalo)}</b></p>` : (me && me.id !== u.id ? `<button onclick="unlock(${u.id})">Mở liên hệ (${unlockCost} credit)</button>` : '<p class="muted">Liên hệ Zalo đang ẩn</p>')}
+      ${u.role === 'seller' ? `<button class="ghost" onclick="showSeller(${u.id})">Xem hồ sơ & sản phẩm của shop</button>` : ''}
       <button class="ghost" onclick="showFeedbacks(${u.id},'${esc(u.name)}')">Xem feedback</button>
       <div id="fb-${u.id}"></div>
     </div>`;
@@ -376,8 +465,16 @@ function clientApp() {
     return `<div class="card">
       ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" style="width:100%;height:180px;object-fit:cover;border-radius:8px">` : ''}
       <h3>${esc(p.name)} <span class="badge">${esc(p.season_label)}</span></h3>
-      <p class="muted">${esc(p.category || '')} · Nhà bán hàng: <b>${esc(p.seller_name)}</b> ${stars(p.seller_rating)} (${p.seller_feedback_count || 0} feedback)</p>
-      <p>Giá: <b>${fmt(p.price)}đ</b> · Hoa hồng: <b>${p.commission}%</b> · Đã bán: <b>${fmt(p.sold)}</b></p>
+      <p class="muted">${esc(p.category || '')}</p>
+      <div style="display:flex;gap:10px;align-items:center;background:#f9fafb;border:1px solid #eef0f3;border-radius:10px;padding:10px;margin:8px 0">
+        ${p.seller_avatar_url ? `<img src="${esc(p.seller_avatar_url)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:50%">` : ''}
+        <div style="flex:1"><div class="muted" style="font-size:12px">Nhà bán hàng</div>
+        <b>${esc(p.seller_name)}</b> ${stars(p.seller_rating)} (${p.seller_feedback_count || 0} feedback)
+        <div class="muted">${esc(p.seller_niche || '')}${p.seller_tiktok ? ' · ' + esc(p.seller_tiktok) : ''} · ${p.seller_product_count || 0} sản phẩm</div></div>
+        <button class="ghost" onclick="showSeller(${p.seller_id})">Xem shop</button>
+      </div>
+      <p>Giá: <b>${fmt(p.price)}đ</b> · Đã bán: <b>${fmt(p.sold)}</b></p>
+      <p style="font-size:16px">Hoa hồng: <b style="color:#fe2c55">${p.commission}%</b> · Ads: <b style="color:#2563eb">${p.ads_percent || 0}%</b></p>
       <p>${p.free_sample ? '✅ Mẫu miễn phí' : 'Không gửi mẫu'} · ${p.spark ? '✅ Hỗ trợ Spark Ads' : 'Không Spark Ads'} · Cần ${p.koc_needed} KOC · Follower tối thiểu ${fmt(p.min_followers)}</p>
       ${p.deadline ? `<p>Hạn đăng ký: ${esc(p.deadline)}</p>` : ''}
       ${p.requirements ? `<p>Yêu cầu: ${esc(p.requirements)}</p>` : ''}
@@ -386,6 +483,28 @@ function clientApp() {
       <p class="muted">${p.application_count} KOC đã đăng ký</p>
       ${p.seller_zalo ? `<p>Zalo nhà bán hàng: <b>${esc(p.seller_zalo)}</b></p>` : ''}
       ${me && me.role === 'koc' ? (p.my_application ? `<p class="badge">Đã đăng ký: ${esc(p.my_application)}</p>` : `<button onclick="applyProduct(${p.id})">Đăng ký review</button>`) : ''}
+    </div>`;
+  }
+  function liveJobCard(j) {
+    const when = j.live_at ? new Date(j.live_at).toLocaleString('vi-VN') : 'Chưa chốt giờ';
+    return `<div class="card">
+      <h3>🔴 ${esc(j.title)} <span class="badge">${esc(j.category || 'Job Live')}</span></h3>
+      <div style="display:flex;gap:10px;align-items:center;background:#f9fafb;border:1px solid #eef0f3;border-radius:10px;padding:10px;margin:8px 0">
+        ${j.seller_avatar_url ? `<img src="${esc(j.seller_avatar_url)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:50%">` : ''}
+        <div style="flex:1"><div class="muted" style="font-size:12px">Nhà bán hàng</div>
+        <b>${esc(j.seller_name)}</b> ${stars(j.seller_rating)} (${j.seller_feedback_count || 0} feedback)
+        <div class="muted">${esc(j.seller_niche || '')}</div></div>
+        <button class="ghost" onclick="showSeller(${j.seller_id})">Xem shop</button>
+      </div>
+      ${j.product_name ? `<p>Sản phẩm live: <b>${esc(j.product_name)}</b></p>` : ''}
+      <p>🕒 ${esc(when)} · Thời lượng: <b>${j.duration_min || 60} phút</b> · ${j.online ? '🌐 Live online' : '📍 ' + esc(j.location || 'Tại shop')}</p>
+      <p style="font-size:16px">Cát-xê: <b style="color:#fe2c55">${fmt(j.fee)}đ</b> · Hoa hồng live: <b style="color:#2563eb">${j.commission}%</b></p>
+      <p>Follower tối thiểu: <b>${fmt(j.min_followers)}</b></p>
+      ${j.requirements ? `<p>Yêu cầu: ${esc(j.requirements)}</p>` : ''}
+      ${j.description ? `<p class="muted">${esc(j.description)}</p>` : ''}
+      <p class="muted">${j.application_count} KOC đã ứng tuyển</p>
+      ${j.seller_zalo ? `<p>Zalo nhà bán hàng: <b>${esc(j.seller_zalo)}</b></p>` : ''}
+      ${me && me.role === 'koc' ? (j.my_application ? `<p class="badge">Đã ứng tuyển: ${esc(j.my_application)}</p>` : `<button onclick="applyLive(${j.id})">Ứng tuyển live</button>`) : ''}
     </div>`;
   }
   async function render() {
@@ -411,10 +530,22 @@ function clientApp() {
           </div>
           ${me && me.role === 'seller' ? '<button onclick="showProductForm()">+ Đăng sản phẩm</button><div id="product-form"></div>' : ''}
           <div class="grid">${data.products.map(productCard).join('') || '<p class="muted">Chưa có sản phẩm nào. Nhà bán hàng hãy đăng sản phẩm đầu tiên!</p>'}</div>`;
+      } else if (tab === 'live') {
+        const qs = new URLSearchParams(); if (liveCategoryFilter) qs.set('category', liveCategoryFilter);
+        const data = await api('/api/live-jobs?' + qs);
+        main.innerHTML = `<h2>🔴 Job Live</h2>
+          <p class="muted">Nhà bán hàng đăng job livestream, KOC nhận live ứng tuyển. Duyệt xong hai bên hợp tác và feedback 2 chiều như sản phẩm.</p>
+          <div class="filters"><select onchange="setLiveCategory(this.value)"><option value="">Tất cả ngành</option>
+          ${data.categories.map(c => `<option ${liveCategoryFilter === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+          ${me && me.role === 'seller' ? '<button onclick="showLiveForm()">+ Đăng job live</button><div id="live-form"></div>' : ''}
+          <div class="grid">${data.jobs.map(liveJobCard).join('') || '<p class="muted">Chưa có job live nào.</p>'}</div>`;
       } else if (tab === 'koc' || tab === 'sellers') {
         const role = tab === 'koc' ? 'koc' : 'seller';
-        const data = await api('/api/users?role=' + role);
+        const data = await api('/api/users?role=' + role + (role === 'koc' && liveFilter ? '&accepts_live=1' : ''));
         main.innerHTML = `<h2>${role === 'koc' ? 'KOC' : 'Nhà bán hàng'}</h2>
+          ${role === 'koc' ? `<div class="filters">
+            <button class="${!liveFilter ? 'active' : ''}" onclick="setLiveFilter(false)">Tất cả KOC</button>
+            <button class="${liveFilter ? 'active' : ''}" onclick="setLiveFilter(true)">🔴 Chỉ KOC nhận live</button></div>` : ''}
           <div class="grid">${data.users.map(userCard).join('') || '<p class="muted">Chưa có ai đăng ký.</p>'}</div>`;
       } else if (tab === 'dashboard') {
         if (!me) { main.innerHTML = '<p>Hãy đăng nhập để xem khu vực của bạn.</p>'; return; }
@@ -424,8 +555,13 @@ function clientApp() {
           html += '<h3>Sản phẩm của tôi & đăng ký của KOC</h3>' + (d.my_products.map(p => `<div class="card"><h4>${esc(p.name)} <span class="badge">${esc(p.season_label)}</span></h4>
             ${p.applications.map(a => `<p>KOC <b>${esc(a.koc_name)}</b> (${esc(a.tiktok || '')}, ${fmt(a.followers)} follower, GMV ${fmt(a.gmv)}đ, ${stars(a.koc_rating)}) — ${esc(a.message || '')} — trạng thái: <b>${esc(a.status)}</b>
             ${a.status === 'pending' ? `<button onclick="decide(${a.id},'approve')">Duyệt hợp tác</button> <button class="ghost" onclick="decide(${a.id},'reject')">Từ chối</button>` : ''}</p>`).join('') || '<p class="muted">Chưa có KOC đăng ký.</p>'}</div>`).join('') || '<p class="muted">Chưa đăng sản phẩm nào.</p>');
+          html += '<h3>Job live của tôi & ứng tuyển của KOC</h3>' + (d.my_live_jobs.map(j => `<div class="card"><h4>🔴 ${esc(j.title)}</h4>
+            <p class="muted">${esc(j.live_at || '')} · Cát-xê ${fmt(j.fee)}đ · Hoa hồng live ${j.commission}%</p>
+            ${j.applications.map(a => `<p>KOC <b>${esc(a.koc_name)}</b> (${esc(a.tiktok || '')}, ${fmt(a.followers)} follower, ${a.accepts_live ? '🔴 Nhận live' : 'Không nhận live'}, ${stars(a.koc_rating)}) — ${esc(a.message || '')} — trạng thái: <b>${esc(a.status)}</b>
+            ${a.status === 'pending' ? `<button onclick="decideLive(${a.id},'approve')">Duyệt live</button> <button class="ghost" onclick="decideLive(${a.id},'reject')">Từ chối</button>` : ''}</p>`).join('') || '<p class="muted">Chưa có KOC ứng tuyển.</p>'}</div>`).join('') || '<p class="muted">Chưa đăng job live nào.</p>');
         } else {
           html += '<h3>Đăng ký review của tôi</h3>' + (d.my_applications.map(a => `<div class="card"><b>${esc(a.product_name)}</b> (${esc(a.season_label)}) — ${esc(a.seller_name)} — trạng thái: <b>${esc(a.status)}</b></div>`).join('') || '<p class="muted">Chưa đăng ký sản phẩm nào.</p>');
+          html += '<h3>Ứng tuyển job live của tôi</h3>' + (d.my_live_applications.map(a => `<div class="card">🔴 <b>${esc(a.job_title)}</b> — ${esc(a.seller_name)} — ${esc(a.live_at || '')} — trạng thái: <b>${esc(a.status)}</b></div>`).join('') || '<p class="muted">Chưa ứng tuyển job live nào.</p>');
         }
         html += '<h3>Hợp tác & feedback 2 chiều</h3>' + (d.collaborations.map(c => {
           const myDone = me.role === 'seller' ? c.seller_done : c.koc_done;
@@ -450,6 +586,43 @@ function clientApp() {
   window.setTab = t => { tab = t; render(); };
   window.setSeason = s => { seasonFilter = s; render(); };
   window.setCategory = c => { categoryFilter = c; render(); };
+  window.setLiveFilter = v => { liveFilter = v; render(); };
+  window.setLiveCategory = c => { liveCategoryFilter = c; render(); };
+  window.applyLive = async id => { try { await post('/api/live-jobs/' + id + '/apply', { message: 'Em nhận live ạ, em có kinh nghiệm livestream bán hàng.' }); alert('Đã ứng tuyển job live!'); render(); } catch (e) { alert(e.message); } };
+  window.decideLive = async (id, action) => { await post('/api/live-applications/' + id + '/' + action); render(); };
+  window.showSeller = async id => {
+    const [usersData, productsData, jobsData] = await Promise.all([
+      api('/api/users?role=seller'), api('/api/products?seller_id=' + id), api('/api/live-jobs')]);
+    const seller = usersData.users.find(u => u.id === id);
+    const jobs = jobsData.jobs.filter(j => j.seller_id === id);
+    $('#main').innerHTML = `<button class="ghost" onclick="setTab('sellers')">← Tất cả nhà bán hàng</button>
+      <h2>Hồ sơ nhà bán hàng</h2>
+      ${seller ? userCard(seller) : '<p class="muted">Không tìm thấy shop.</p>'}
+      <h3>Sản phẩm của shop (${productsData.products.length})</h3>
+      <div class="grid">${productsData.products.map(productCard).join('') || '<p class="muted">Shop chưa đăng sản phẩm.</p>'}</div>
+      <h3>Job live của shop (${jobs.length})</h3>
+      <div class="grid">${jobs.map(liveJobCard).join('') || '<p class="muted">Shop chưa đăng job live.</p>'}</div>`;
+    window.scrollTo(0, 0);
+  };
+  window.showLiveForm = () => {
+    $('#live-form').innerHTML = `<form class="form" onsubmit="return doLiveJob(event)">
+      <label>Tiêu đề job live <input name="title" required placeholder="Live bán hoodie mùa đông tối thứ 7"></label>
+      <label>Ngành hàng <input name="category" placeholder="Thời trang nam..."></label>
+      <label>Sản phẩm live <input name="product_name" placeholder="Hoodie nỉ bông..."></label>
+      <label>Ngày giờ live <input name="live_at" type="datetime-local" required></label>
+      <label>Thời lượng (phút) <input name="duration_min" type="number" value="120"></label>
+      <label><input type="checkbox" name="online" checked> Live online (KOC live tại nhà)</label>
+      <label>Địa điểm (nếu live tại shop) <input name="location" placeholder="Địa chỉ shop / studio"></label>
+      <label>Cát-xê cố định (đ) <input name="fee" type="number" value="500000"></label>
+      <label>% hoa hồng live <input name="commission" type="number" step="0.1" value="5"></label>
+      <label>Follower tối thiểu <input name="min_followers" type="number" value="0"></label>
+      <label>Yêu cầu <input name="requirements" placeholder="Có kinh nghiệm live, nói rõ ràng..."></label>
+      <label>Mô tả <input name="description"></label>
+      <button>Đăng job live</button></form>`;
+  };
+  window.doLiveJob = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
+    f.online = !!f.online;
+    post('/api/live-jobs', f).then(() => { alert('Đã đăng job live!'); render(); }).catch(e => alert(e.message)); return false; };
   window.unlock = async id => { try { const r = await post('/api/unlock', { target_id: id }); me.credits = r.credits; render(); } catch (e) { alert(e.message); } };
   window.topup = async () => { const r = await post('/api/credits/topup', { amount: 10 }); me.credits = r.credits; alert('Đã nạp 10 credit test (chưa thanh toán thật).'); render(); };
   window.logout = async () => { await post('/api/logout'); me = null; tab = 'products'; render(); };
@@ -492,11 +665,12 @@ function clientApp() {
            <label>GMV 30 ngày (đ) <input name="gmv" type="number" value="0"></label>
            <label>Zalo (ẩn, chỉ hiện khi mở liên hệ/hợp tác) <input name="zalo"></label>
            <label>Giới thiệu <input name="bio"></label>
+           <label><input type="checkbox" name="accepts_live"> 🔴 Tôi là KOC và có nhận livestream (nhận job live)</label>
            <button>Đăng ký (tặng 10 credit test)</button></form>`;
   };
   window.doLogin = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
     post('/api/login', f).then(r => { me = r.user; tab = 'dashboard'; render(); }).catch(e => alert(e.message)); return false; };
-  window.doRegister = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
+  window.doRegister = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); f.accepts_live = !!f.accepts_live;
     post('/api/register', f).then(r => { me = r.user; tab = 'dashboard'; render(); }).catch(e => alert(e.message)); return false; };
   window.showProfile = () => {
     $('#main').innerHTML = `<h2>Hồ sơ của tôi</h2><form class="form" onsubmit="return doProfile(event)">
@@ -508,6 +682,7 @@ function clientApp() {
       <label>GMV 30 ngày (đ) <input name="gmv" type="number" value="${me.gmv || 0}"></label>
       <label>Zalo (ẩn) <input name="zalo" value="${esc(me.zalo || '')}"></label>
       <label>Giới thiệu <input name="bio" value="${esc(me.bio || '')}"></label>
+      ${me.role === 'koc' ? `<label><input type="checkbox" name="accepts_live" ${me.accepts_live ? 'checked' : ''}> 🔴 Tôi có nhận livestream (nhận job live)</label>` : ''}
       <button>Lưu hồ sơ</button></form>
       <div class="form"><label>Ảnh đại diện (JPG/PNG/WebP, tối đa 5MB)
       <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="uploadAvatar(this)"></label></div>`;
@@ -516,7 +691,7 @@ function clientApp() {
     const up = await fetch('/api/upload?kind=avatar', { method: 'POST', headers: { 'content-type': file.type }, body: file });
     const d = await up.json().catch(() => ({}));
     alert(up.ok ? 'Đã cập nhật ảnh đại diện!' : 'Upload lỗi: ' + (d.error || up.status)); if (up.ok) render(); };
-  window.doProfile = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
+  window.doProfile = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); f.accepts_live = !!f.accepts_live;
     api('/api/profile', { method: 'PUT', body: JSON.stringify(f) }).then(r => { me = r.user; alert('Đã lưu hồ sơ.'); render(); }).catch(e => alert(e.message)); return false; };
   window.showProductForm = () => {
     $('#product-form').innerHTML = `<form class="form" onsubmit="return doProduct(event)">
@@ -525,6 +700,7 @@ function clientApp() {
       <label>Ngành hàng <input name="category" placeholder="Thời trang nam..."></label>
       <label>Giá (đ) <input name="price" type="number" value="0"></label>
       <label>% hoa hồng <input name="commission" type="number" step="0.1" value="10"></label>
+      <label>% ads (hỗ trợ quảng cáo cho KOC) <input name="ads_percent" type="number" step="0.1" value="5"></label>
       <label><input type="checkbox" name="free_sample"> Gửi mẫu miễn phí</label>
       <label><input type="checkbox" name="spark"> Hỗ trợ Spark Ads</label>
       <label>Số KOC cần <input name="koc_needed" type="number" value="5"></label>
@@ -588,6 +764,7 @@ a{color:#fe2c55}
   <button data-tab="products" onclick="setTab('products')">Sản phẩm</button>
   <button data-tab="koc" onclick="setTab('koc')">KOC</button>
   <button data-tab="sellers" onclick="setTab('sellers')">Nhà bán hàng</button>
+  <button data-tab="live" onclick="setTab('live')">🔴 Job Live</button>
   <button data-tab="dashboard" onclick="setTab('dashboard')">Khu vực của tôi</button>
 </nav>
 <main>

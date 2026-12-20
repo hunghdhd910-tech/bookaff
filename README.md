@@ -1,7 +1,8 @@
 # BookAff
 
 Sàn kết nối **Nhà bán hàng ↔ KOC** làm affiliate TikTok: nhà bán hàng đăng sản phẩm
-theo mùa (đông/hè/xuân/thu/quanh năm) với % hoa hồng, mẫu miễn phí, Spark Ads;
+theo mùa (đông/hè/xuân/thu/quanh năm) với % hoa hồng, % ads, mẫu miễn phí, Spark Ads;
+Thẻ sản phẩm hiển thị rõ nhà bán hàng (tên shop, rating, số sản phẩm, bấm xem hồ sơ shop).
 KOC đăng ký review; hai bên hợp tác trực tiếp và **feedback kín 2 chiều**
 (đủ hai bên mới hiện công khai, kèm sao trung bình, % muốn hợp tác lại,
 nhãn "Đã hợp tác thật"). Mở liên hệ Zalo bằng credit.
@@ -11,7 +12,11 @@ nhãn "Đã hợp tác thật"). Mở liên hệ Zalo bằng credit.
 - `worker.js` — 1 Cloudflare Worker duy nhất: phục vụ giao diện tiếng Việt + API JSON.
   Mật khẩu hash bằng WebCrypto PBKDF2 + salt, session cookie HttpOnly.
 - `schema.sql` — schema D1 (users, sessions, products, applications,
-  collaborations, feedbacks, contact_unlocks, reports).
+  live_jobs, live_applications, collaborations, feedbacks, contact_unlocks, reports).
+- KOC khai báo có nhận livestream hay không (`users.accepts_live`), badge "Nhận live"
+  trên hồ sơ và lọc KOC theo nhận live. Mục **Job Live**: nhà bán hàng đăng job
+  livestream (giờ live, thời lượng, online/tại shop, cát-xê, % hoa hồng live),
+  KOC nhận live ứng tuyển, duyệt xong tạo hợp tác + feedback 2 chiều như sản phẩm.
 - D1 database: `bookaff-db` (binding `DB`, xem `wrangler.toml`).
 - Ảnh sản phẩm/avatar: R2 bucket `bookaff-images` (binding `IMAGES`),
   upload qua `POST /api/upload?kind=product&product_id=...` hoặc `?kind=avatar`

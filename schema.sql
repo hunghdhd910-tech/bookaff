@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
   bio TEXT DEFAULT '',
   avatar_key TEXT DEFAULT '',
   credits INTEGER DEFAULT 10,
+  accepts_live INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -29,6 +30,7 @@ CREATE TABLE IF NOT EXISTS products (
   category TEXT DEFAULT '',
   price INTEGER DEFAULT 0,
   commission REAL DEFAULT 0,
+  ads_percent REAL DEFAULT 0,
   free_sample INTEGER DEFAULT 0,
   spark INTEGER DEFAULT 0,
   koc_needed INTEGER DEFAULT 1,
@@ -50,12 +52,41 @@ CREATE TABLE IF NOT EXISTS applications (
   created_at TEXT DEFAULT (datetime('now')),
   UNIQUE(product_id, koc_id)
 );
+CREATE TABLE IF NOT EXISTS live_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  seller_id INTEGER NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  category TEXT DEFAULT '',
+  product_name TEXT DEFAULT '',
+  live_at TEXT DEFAULT '',
+  duration_min INTEGER DEFAULT 60,
+  location TEXT DEFAULT '',
+  online INTEGER DEFAULT 1,
+  fee INTEGER DEFAULT 0,
+  commission REAL DEFAULT 0,
+  min_followers INTEGER DEFAULT 0,
+  requirements TEXT DEFAULT '',
+  description TEXT DEFAULT '',
+  status TEXT DEFAULT 'open',
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS live_applications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id INTEGER NOT NULL REFERENCES live_jobs(id),
+  koc_id INTEGER NOT NULL REFERENCES users(id),
+  message TEXT DEFAULT '',
+  status TEXT DEFAULT 'pending',
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE(job_id, koc_id)
+);
 CREATE TABLE IF NOT EXISTS collaborations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  product_id INTEGER NOT NULL REFERENCES products(id),
+  product_id INTEGER REFERENCES products(id),
+  live_job_id INTEGER REFERENCES live_jobs(id),
   seller_id INTEGER NOT NULL REFERENCES users(id),
   koc_id INTEGER NOT NULL REFERENCES users(id),
   application_id INTEGER UNIQUE REFERENCES applications(id),
+  live_application_id INTEGER UNIQUE REFERENCES live_applications(id),
   seller_done INTEGER DEFAULT 0,
   koc_done INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now'))
