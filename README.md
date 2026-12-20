@@ -105,3 +105,29 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
 - Migration: `migration-2026-12-21-features2.sql` (chỉ thêm bảng/cột: `users.is_admin/hidden`,
   pipeline trên `collaborations`, `collaboration_events`, `performance_reports`,
   `koc_contents`, `app_settings`, trạng thái duyệt cho claim/refund/báo cáo).
+
+## Tính năng đợt 3 — 2026-12-21 (landing hồ sơ, nhắc lịch live, xuất CSV, làm mới dữ liệu)
+
+- **Trang hồ sơ dạng landing chia sẻ** `/u/<id>`: ảnh bìa (upload trong Hồ sơ của tôi,
+  lưu R2 `covers/`), avatar, thống kê follower/view/GMV/rating/hiệu quả đã xác nhận,
+  gói dịch vụ, thư viện video, feedback đã hợp tác thật; shop hiện sản phẩm + job live.
+  OG/Twitter meta đầy đủ (og:image từ ảnh bìa/avatar/ảnh sản phẩm), JSON-LD,
+  nút mời hợp tác/xem TikTok/xem nguồn. `/p/<id>`, `/j/<id>` cũng có OG image + CTA deep-link `/?tab=...`.
+- **SEO**: `/sitemap.xml` (trang chủ + hồ sơ + sản phẩm/job đang mở), `/robots.txt`
+  (chặn `/api/`, khai sitemap).
+- **Nhắc lịch live + Lịch live của tôi**: hợp tác job live đã chốt/ứng tuyển đã duyệt/
+  job shop đăng hiện trong Khu vực của tôi kèm đếm ngược; khi mở web, hệ thống kiểm tra
+  và tạo thông báo nhắc trước 24 giờ và 2 giờ (chống trùng bằng `notifications.dedupe_key`,
+  không cần cron). API: `GET /api/my-live-schedule`. Giờ live hiểu theo giờ Việt Nam.
+- **Xuất CSV từ trang Quản trị**: KOC, nhà bán hàng, sản phẩm, job live, hợp tác
+  (`/api/admin/export/<kind>.csv`, chỉ admin, BOM cho Excel tiếng Việt, chống CSV injection,
+  **không xuất email/Zalo/mật khẩu**).
+- **Làm mới dữ liệu thật**: đọc lại 2 group Facebook, thêm job/KOC mới chống trùng
+  `source_url`/handle (`import-facebook-new.py`, dữ liệu ở `research/*-new.json`),
+  gắn nhãn chưa xác thực, không SĐT/Zalo/email.
+- **Hiệu năng/mobile**: bỏ truy vấn yêu thích lặp trong vòng lặp sản phẩm/job live,
+  index mới, ảnh lazy-load, input 16px chống iOS zoom, nút chạm ≥40px, cache ngắn cho
+  trang chia sẻ/sitemap, header bảo mật cơ bản, validate giờ live + clamp số khi đăng job.
+- Migration: `migration-2026-12-21-features3.sql` (`users.cover_key`,
+  `notifications.dedupe_key` + unique index, các index hiệu năng). Deploy bằng
+  `deploy-features.py` (đã trỏ sang migration đợt 3).

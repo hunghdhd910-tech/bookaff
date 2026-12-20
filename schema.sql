@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
   zalo TEXT DEFAULT '',
   bio TEXT DEFAULT '',
   avatar_key TEXT DEFAULT '',
+  cover_key TEXT DEFAULT '',
   credits INTEGER DEFAULT 10,
   accepts_live INTEGER DEFAULT 0,
   source_url TEXT DEFAULT '',
@@ -192,6 +193,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   text TEXT NOT NULL,
   tab TEXT DEFAULT 'dashboard',
   read_at TEXT,
+  dedupe_key TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS claim_requests (
@@ -236,6 +238,7 @@ CREATE INDEX IF NOT EXISTS idx_collabs_seller ON collaborations(seller_id);
 CREATE INDEX IF NOT EXISTS idx_collabs_koc ON collaborations(koc_id);
 CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(from_user, to_user);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_dedupe ON notifications(user_id, dedupe_key) WHERE dedupe_key<>'';
 CREATE INDEX IF NOT EXISTS idx_favorites_user ON favorites(user_id);
 CREATE INDEX IF NOT EXISTS idx_packages_user ON koc_packages(user_id);
 
@@ -289,3 +292,13 @@ CREATE INDEX IF NOT EXISTS idx_contents_user ON koc_contents(user_id);
 CREATE INDEX IF NOT EXISTS idx_claims_status ON claim_requests(status);
 CREATE INDEX IF NOT EXISTS idx_refunds_status ON refund_requests(status);
 CREATE INDEX IF NOT EXISTS idx_content_reports_status ON content_reports(status);
+
+-- Dot 3 (2026-12-21): anh bia ho so, chong trung thong bao nhac lich live, index hieu nang.
+-- (users.cover_key va notifications.dedupe_key duoc them bang migration khi nang cap DB cu;
+--  DB moi tao tu schema nay can chay them migration-2026-12-21-features3.sql)
+CREATE INDEX IF NOT EXISTS idx_live_jobs_live_at ON live_jobs(live_at);
+CREATE INDEX IF NOT EXISTS idx_live_applications_koc_status ON live_applications(koc_id, status);
+CREATE INDEX IF NOT EXISTS idx_collabs_live_job ON collaborations(live_job_id);
+CREATE INDEX IF NOT EXISTS idx_users_role_hidden ON users(role, hidden);
+CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
+CREATE INDEX IF NOT EXISTS idx_live_jobs_status ON live_jobs(status);

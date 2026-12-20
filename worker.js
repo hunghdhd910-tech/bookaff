@@ -18,7 +18,7 @@ const PIPELINE = [
 const PIPELINE_KEYS = PIPELINE.map(x => x.key);
 
 function json(data, status = 200, extraHeaders = {}) {
-  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...extraHeaders } });
+  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', ...extraHeaders } });
 }
 function err(message, status = 400) { return json({ error: message }, status); }
 function hex(buf) { return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -78,8 +78,91 @@ async function contentLibrary(env, userId) {
       product_name: r.product_name || '', rights_note: r.rights_note || '', source: 'KOC tự thêm', created_at: r.created_at })),
   ];
 }
-async function notify(env, userId, type, text, tab) {
-  try { await env.DB.prepare('INSERT INTO notifications (user_id,type,text,tab) VALUES (?,?,?,?)').bind(userId, type, text, tab || 'dashboard').run(); } catch (e) {}
+async function notify(env, userId, type, text, tab, dedupeKey) {
+  try {
+    await env.DB.prepare('INSERT OR IGNORE INTO notifications (user_id,type,text,tab,dedupe_key) VALUES (?,?,?,?,?)')
+      .bind(userId, type, text, tab || 'dashboard', dedupeKey || '').run();
+  } catch (e) {
+    // Cot dedupe_key chua migrate (ban cu) thi van gui thong bao thuong
+    try { await env.DB.prepare('INSERT INTO notifications (user_id,type,text,tab) VALUES (?,?,?,?)').bind(userId, type, text, tab || 'dashboard').run(); } catch (e2) {}
+  }
+}
+// live_at luu dang gio Viet Nam (datetime-local). Doi sang epoch ms.
+function parseLiveAt(v) {
+  const t = String(v || '').trim();
+  if (!t) return null;
+  if (/Z$|[+-]\d{2}:?\d{2}$/.test(t)) { const ms = Date.parse(t); return isNaN(ms) ? null : ms; }
+  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (!m) return null;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 7, +m[5]);
+}
+function fmtLiveAt(v) {
+  const ms = parseLiveAt(v);
+  if (!ms) return String(v || '');
+  const d = new Date(ms + 7 * 3600 * 1000);
+  const pad = n => String(n).padStart(2, '0');
+  return pad(d.getUTCDate()) + '/' + pad(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear() + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+}
+// Lich live cua toi: hop tac job live da chot + ung tuyen da duyet + job shop tu dang co KOC duoc duyet
+async function myLiveSchedule(env, me) {
+  const rows = await env.DB.prepare(
+    `SELECT j.*, u.name AS partner_name, c.id AS collab_id, c.pipeline_stage
+     FROM collaborations c JOIN live_jobs j ON j.id=c.live_job_id
+     JOIN users u ON u.id = CASE WHEN c.seller_id=? THEN c.koc_id ELSE c.seller_id END
+     WHERE (c.seller_id=? OR c.koc_id=?) AND j.live_at<>''`).bind(me.id, me.id, me.id).all();
+  const byJob = new Map();
+  for (const j of rows.results) byJob.set(j.id, { ...j, my_role: me.role, source: 'collaboration' });
+  if (me.role === 'koc') {
+    const apps = await env.DB.prepare(
+      `SELECT j.*, u.name AS partner_name FROM live_applications a JOIN live_jobs j ON j.id=a.job_id
+       JOIN users u ON u.id=j.seller_id WHERE a.koc_id=? AND a.status='approved' AND j.live_at<>''`).bind(me.id).all();
+    for (const j of apps.results) if (!byJob.has(j.id)) byJob.set(j.id, { ...j, my_role: 'koc', source: 'approved_application' });
+  } else {
+    const own = await env.DB.prepare(
+      `SELECT j.*, (SELECT GROUP_CONCAT(u.name, ', ') FROM live_applications a JOIN users u ON u.id=a.koc_id
+         WHERE a.job_id=j.id AND a.status='approved') AS partner_name
+       FROM live_jobs j WHERE j.seller_id=? AND j.live_at<>'' AND COALESCE(j.status,'open')<>'closed'`).bind(me.id).all();
+    for (const j of own.results) if (!byJob.has(j.id)) byJob.set(j.id, { ...j, partner_name: j.partner_name || '', my_role: 'seller', source: 'my_job' });
+  }
+  const now = Date.now();
+  return [...byJob.values()]
+    .map(j => ({ ...j, live_at_ms: parseLiveAt(j.live_at), live_at_label: fmtLiveAt(j.live_at) }))
+    .filter(j => j.live_at_ms && j.live_at_ms + (+j.duration_min || 60) * 60000 > now - 3600 * 1000)
+    .sort((a, b) => a.live_at_ms - b.live_at_ms);
+}
+// Nhac lich live: kiem tra khi user mo web/API (khong can cron). Nhac truoc 24h va 2h, chong trung bang dedupe_key.
+async function checkLiveReminders(env, me) {
+  if (!me) return;
+  try {
+    const now = Date.now();
+    for (const j of await myLiveSchedule(env, me)) {
+      const diff = j.live_at_ms - now;
+      let windowKey = '', whenText = '';
+      if (diff <= 2 * 3600 * 1000 && diff > -((+j.duration_min || 60) * 60000)) {
+        windowKey = '2h'; whenText = diff > 0 ? 'sắp bắt đầu trong vòng 2 giờ nữa' : 'đang diễn ra';
+      } else if (diff <= 24 * 3600 * 1000 && diff > 2 * 3600 * 1000) {
+        windowKey = '24h'; whenText = 'diễn ra trong vòng 24 giờ tới';
+      }
+      if (!windowKey) continue;
+      const partner = j.partner_name ? ' Đối tác: ' + j.partner_name + '.' : '';
+      await notify(env, me.id, 'live_reminder',
+        '🔴 Nhắc lịch live: "' + j.title + '" ' + whenText + ' (' + j.live_at_label + (j.online ? ', online' : (j.location ? ', ' + j.location : '')) + ').' + partner,
+        'dashboard', 'live:' + j.id + ':' + windowKey);
+    }
+  } catch (e) {}
+}
+function csvCell(v) {
+  let t = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; // chong CSV injection khi mo Excel
+  return '"' + t.replace(/"/g, '""') + '"';
+}
+function csvResponse(filename, headers, rows) {
+  const body = '\ufeff' + [headers, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
+  return new Response(body, { headers: {
+    'content-type': 'text/csv; charset=utf-8',
+    'content-disposition': 'attachment; filename="' + filename + '"',
+    'cache-control': 'no-store',
+  } });
 }
 async function isConnected(env, a, b) {
   if (!a || !b) return false;
@@ -122,7 +205,7 @@ async function canSeeContact(env, viewer, targetId) {
 async function decorateUser(env, viewer, u, bulk = null) {
   const stats = bulk ? (bulk.ratings.get(u.id) || { rating: null, feedback_count: 0, want_again_pct: null }) : await ratingStats(env, u.id);
   const see = bulk ? bulk.contact.has(u.id) : await canSeeContact(env, viewer, u.id);
-  const out = publicUser(u, { ...stats, contact_unlocked: see, avatar_url: u.avatar_key ? '/img/' + u.avatar_key : '', zalo: '' });
+  const out = publicUser(u, { ...stats, contact_unlocked: see, avatar_url: u.avatar_key ? '/img/' + u.avatar_key : '', cover_url: u.cover_key ? '/img/' + u.cover_key : '', zalo: '' });
   if (see && !u.source_label) out.zalo = u.zalo || '';
   if (viewer && viewer.id === u.id) { out.email = u.email; out.credits = u.credits; out.zalo = u.zalo || ''; out.is_admin = isAdminUser(env, u) ? 1 : 0; }
   out.connected = bulk ? bulk.connected.has(u.id) : (viewer ? await isConnected(env, viewer.id, u.id) : false);
@@ -158,10 +241,10 @@ async function handleUpload(req, env, url, me) {
   if (!buf.byteLength) return err('File ảnh trống');
   if (buf.byteLength > 5 * 1024 * 1024) return err('Ảnh tối đa 5MB');
   let key;
-  if (kind === 'avatar') {
-    key = `avatars/${me.id}/${randHex(8)}.${ext}`;
+  if (kind === 'avatar' || kind === 'cover') {
+    key = `${kind === 'cover' ? 'covers' : 'avatars'}/${me.id}/${randHex(8)}.${ext}`;
     await env.IMAGES.put(key, buf, { httpMetadata: { contentType } });
-    await env.DB.prepare('UPDATE users SET avatar_key=? WHERE id=?').bind(key, me.id).run();
+    await env.DB.prepare(kind === 'cover' ? 'UPDATE users SET cover_key=? WHERE id=?' : 'UPDATE users SET avatar_key=? WHERE id=?').bind(key, me.id).run();
   } else if (kind === 'product') {
     if (me.role !== 'seller') return err('Chỉ nhà bán hàng mới upload ảnh sản phẩm', 403);
     const productId = +url.searchParams.get('product_id');
@@ -170,7 +253,7 @@ async function handleUpload(req, env, url, me) {
     key = `products/${productId}/${randHex(8)}.${ext}`;
     await env.IMAGES.put(key, buf, { httpMetadata: { contentType } });
     await env.DB.prepare('UPDATE products SET image_key=? WHERE id=?').bind(key, productId).run();
-  } else return err('kind không hợp lệ (avatar|product)');
+  } else return err('kind không hợp lệ (avatar|cover|product)');
   return json({ ok: true, key, url: '/img/' + key });
 }
 
@@ -182,7 +265,13 @@ async function api(req, env, url) {
   const body = method === 'GET' ? {} : await req.json().catch(() => ({}));
 
   if (path === '/api/me' && method === 'GET') {
+    if (me) await checkLiveReminders(env, me);
     return json({ user: me ? await decorateUser(env, me, me) : null, seasons: SEASONS, criteria: CRITERIA, unlock_cost: UNLOCK_COST, pipeline: PIPELINE });
+  }
+  if (path === '/api/my-live-schedule' && method === 'GET') {
+    if (!me) return err('Chưa đăng nhập', 401);
+    await checkLiveReminders(env, me);
+    return json({ schedule: await myLiveSchedule(env, me) });
   }
   if (path === '/api/register' && method === 'POST') {
     const { role, name, email, password } = body;
@@ -357,6 +446,7 @@ async function api(req, env, url) {
     sql += { commission: ' ORDER BY p.commission DESC, p.id DESC', ads: ' ORDER BY p.ads_percent DESC, p.id DESC', sold: ' ORDER BY p.sold DESC, p.id DESC', price_asc: ' ORDER BY p.price ASC', price_desc: ' ORDER BY p.price DESC' }[pSort] || ' ORDER BY p.id DESC';
     sql += ' LIMIT 200';
     const rows = await env.DB.prepare(sql).bind(...binds).all();
+    const favProducts = await favoriteIds(env, me, 'product');
     const products = [];
     for (const p of rows.results) {
       const seller = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(p.seller_id).first();
@@ -367,7 +457,7 @@ async function api(req, env, url) {
         myApp = await env.DB.prepare('SELECT status FROM applications WHERE product_id=? AND koc_id=?').bind(p.id, me.id).first();
       }
       const sellerProducts = await env.DB.prepare('SELECT COUNT(*) AS n FROM products WHERE seller_id=?').bind(p.seller_id).first();
-      products.push({ ...p, ads_percent: p.ads_percent || 0, image_url: p.image_key ? '/img/' + p.image_key : '', season_label: SEASONS[p.season] || p.season, seller_rating: stats.rating, seller_feedback_count: stats.feedback_count, seller_niche: seller.niche || '', seller_tiktok: seller.tiktok || '', seller_avatar_url: seller.avatar_key ? '/img/' + seller.avatar_key : '', seller_product_count: sellerProducts.n, application_count: cnt.n, my_application: myApp ? myApp.status : null, seller_zalo: (!seller.source_label && await canSeeContact(env, me, p.seller_id)) ? seller.zalo : '', is_favorite: (await favoriteIds(env, me, 'product')).has(p.id) });
+      products.push({ ...p, ads_percent: p.ads_percent || 0, image_url: p.image_key ? '/img/' + p.image_key : '', season_label: SEASONS[p.season] || p.season, seller_rating: stats.rating, seller_feedback_count: stats.feedback_count, seller_niche: seller.niche || '', seller_tiktok: seller.tiktok || '', seller_avatar_url: seller.avatar_key ? '/img/' + seller.avatar_key : '', seller_product_count: sellerProducts.n, application_count: cnt.n, my_application: myApp ? myApp.status : null, seller_zalo: (!seller.source_label && await canSeeContact(env, me, p.seller_id)) ? seller.zalo : '', is_favorite: favProducts.has(p.id) });
     }
     const cats = await env.DB.prepare("SELECT DISTINCT category FROM products WHERE category<>''").all();
     return json({ products, categories: cats.results.map(r => r.category) });
@@ -415,6 +505,7 @@ async function api(req, env, url) {
     sql += { fee: ' ORDER BY j.fee DESC, j.id DESC', commission: ' ORDER BY j.commission DESC, j.id DESC', newest: ' ORDER BY j.id DESC' }[jSort] || " ORDER BY CASE WHEN j.live_at='' THEN 1 ELSE 0 END, j.live_at ASC, j.id DESC";
     sql += ' LIMIT 200';
     const rows = await env.DB.prepare(sql).bind(...binds).all();
+    const favJobs = await favoriteIds(env, me, 'live_job');
     const jobs = [];
     for (const j of rows.results) {
       const seller = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(j.seller_id).first();
@@ -422,7 +513,7 @@ async function api(req, env, url) {
       const cnt = await env.DB.prepare('SELECT COUNT(*) AS n FROM live_applications WHERE job_id=?').bind(j.id).first();
       let myApp = null;
       if (me && me.role === 'koc') myApp = await env.DB.prepare('SELECT status FROM live_applications WHERE job_id=? AND koc_id=?').bind(j.id, me.id).first();
-      jobs.push({ ...j, seller_rating: stats.rating, seller_feedback_count: stats.feedback_count, seller_niche: seller.niche || '', seller_avatar_url: seller.avatar_key ? '/img/' + seller.avatar_key : '', application_count: cnt.n, my_application: myApp ? myApp.status : null, seller_zalo: (!seller.source_label && !j.source_label && await canSeeContact(env, me, j.seller_id)) ? seller.zalo : '', is_favorite: (await favoriteIds(env, me, 'live_job')).has(j.id) });
+      jobs.push({ ...j, seller_rating: stats.rating, seller_feedback_count: stats.feedback_count, seller_niche: seller.niche || '', seller_avatar_url: seller.avatar_key ? '/img/' + seller.avatar_key : '', application_count: cnt.n, my_application: myApp ? myApp.status : null, seller_zalo: (!seller.source_label && !j.source_label && await canSeeContact(env, me, j.seller_id)) ? seller.zalo : '', is_favorite: favJobs.has(j.id) });
     }
     const cats = await env.DB.prepare("SELECT DISTINCT category FROM live_jobs WHERE category<>''").all();
     return json({ jobs, categories: cats.results.map(r => r.category) });
@@ -430,12 +521,13 @@ async function api(req, env, url) {
   if (path === '/api/live-jobs' && method === 'POST') {
     if (!me || me.role !== 'seller') return err('Chỉ nhà bán hàng mới đăng được job live', 403);
     if (!body.title) return err('Cần tiêu đề job live');
+    if (body.live_at && !parseLiveAt(body.live_at)) return err('Giờ live không hợp lệ, hãy chọn ngày giờ cụ thể');
     const r = await env.DB.prepare(
       `INSERT INTO live_jobs (seller_id,title,category,product_name,live_at,duration_min,location,online,fee,commission,min_followers,requirements,description)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
-    ).bind(me.id, body.title, body.category || '', body.product_name || '', body.live_at || '',
-      +body.duration_min || 60, body.location || '', body.online ? 1 : 0, +body.fee || 0,
-      +body.commission || 0, +body.min_followers || 0, body.requirements || '', body.description || '').run();
+    ).bind(me.id, String(body.title).slice(0,200), String(body.category || '').slice(0,80), String(body.product_name || '').slice(0,200), body.live_at || '',
+      clamp(body.duration_min, 15, 1440) || 60, String(body.location || '').slice(0,200), body.online ? 1 : 0, clamp(body.fee, 0, 1e12),
+      clamp(body.commission, 0, 100), clamp(body.min_followers, 0, 1e9), String(body.requirements || '').slice(0,2000), String(body.description || '').slice(0,2000)).run();
     return json({ ok: true, id: r.meta.last_row_id });
   }
   const liveApplyMatch = path.match(/^\/api\/live-jobs\/(\d+)\/apply$/);
@@ -455,6 +547,7 @@ async function api(req, env, url) {
   }
   if (path === '/api/dashboard' && method === 'GET') {
     if (!me) return err('Chưa đăng nhập', 401);
+    await checkLiveReminders(env, me);
     const out = { my_products: [], my_applications: [], my_live_jobs: [], my_live_applications: [], collaborations: [] };
     if (me.role === 'seller') {
       const prods = await env.DB.prepare('SELECT * FROM products WHERE seller_id=? ORDER BY id DESC').bind(me.id).all();
@@ -533,16 +626,14 @@ async function api(req, env, url) {
         JOIN users u ON u.id=i.seller_id LEFT JOIN products p ON p.id=i.product_id LEFT JOIN live_jobs j ON j.id=i.live_job_id
         WHERE i.koc_id=? ORDER BY i.id DESC`).bind(me.id).all();
       out.invites = inv.results;
-      const up = await env.DB.prepare(`SELECT j.* FROM live_applications a JOIN live_jobs j ON j.id=a.job_id
-        WHERE a.koc_id=? AND a.status='approved' ORDER BY j.live_at ASC`).bind(me.id).all();
-      out.upcoming_live = up.results;
     } else {
       const inv = await env.DB.prepare(`SELECT i.*, u.name AS koc_name, p.name AS product_name, j.title AS job_title FROM invites i
         JOIN users u ON u.id=i.koc_id LEFT JOIN products p ON p.id=i.product_id LEFT JOIN live_jobs j ON j.id=i.live_job_id
         WHERE i.seller_id=? ORDER BY i.id DESC`).bind(me.id).all();
       out.invites = inv.results;
-      out.upcoming_live = out.my_live_jobs.filter(j => j.status !== 'closed');
     }
+    out.upcoming_live = await myLiveSchedule(env, me);
+    out.my_live_schedule = out.upcoming_live;
     out.claim_requests = (await env.DB.prepare('SELECT c.*, u.name AS community_name FROM claim_requests c JOIN users u ON u.id=c.community_user_id WHERE c.user_id=? ORDER BY c.id DESC').bind(me.id).all()).results;
     out.refund_requests = (await env.DB.prepare('SELECT * FROM refund_requests WHERE user_id=? ORDER BY id DESC').bind(me.id).all()).results;
     return json(out);
@@ -758,6 +849,7 @@ async function api(req, env, url) {
   }
   if (path === '/api/notifications' && method === 'GET') {
     if (!me) return err('Chưa đăng nhập', 401);
+    await checkLiveReminders(env, me);
     const rows = await env.DB.prepare('SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 100').bind(me.id).all();
     const unread = rows.results.filter(n => !n.read_at).length;
     return json({ notifications: rows.results, unread });
@@ -1034,6 +1126,41 @@ async function api(req, env, url) {
       if (verifyMatch[2] === 'unhide') await env.DB.prepare('UPDATE users SET hidden=0 WHERE id=?').bind(uid).run();
       return json({ ok: true });
     }
+    const exportMatch = path.match(/^\/api\/admin\/export\/(koc|sellers|products|live-jobs|collaborations)\.csv$/);
+    if (exportMatch && method === 'GET') {
+      const kind = exportMatch[1];
+      const stamp = new Date().toISOString().slice(0, 10);
+      if (kind === 'koc' || kind === 'sellers') {
+        const role = kind === 'koc' ? 'koc' : 'seller';
+        const rows = (await env.DB.prepare(`SELECT u.id,u.name,u.niche,u.area,u.tiktok,u.followers,u.avg_views,u.gmv,
+          u.accepts_live,u.verified,u.hidden,u.source_label,u.source_url,u.bio,u.created_at,
+          (SELECT COUNT(*) FROM collaborations c WHERE c.seller_id=u.id OR c.koc_id=u.id) AS collaborations
+          FROM users u WHERE u.role=? ORDER BY u.id`).bind(role).all()).results;
+        return csvResponse('bookaff-' + kind + '-' + stamp + '.csv',
+          ['ID','Tên','Ngành hàng','Khu vực','TikTok','Follower','View trung bình','GMV','Nhận live','Đã xác thực','Đang ẩn','Nguồn','Link nguồn','Link hồ sơ BookAff','Số hợp tác','Giới thiệu','Ngày tạo'],
+          rows.map(u => [u.id,u.name,u.niche,u.area,u.tiktok,u.followers,u.avg_views,u.gmv,u.accepts_live?'Có':'Không/Chưa rõ',u.verified?'Có':'Không',u.hidden?'Có':'Không',u.source_label||'Đăng ký BookAff',u.source_url,url.origin+'/u/'+u.id,u.collaborations,u.bio,u.created_at]));
+      }
+      if (kind === 'products') {
+        const rows = (await env.DB.prepare(`SELECT p.*, u.name AS seller_name FROM products p JOIN users u ON u.id=p.seller_id ORDER BY p.id`).all()).results;
+        return csvResponse('bookaff-products-' + stamp + '.csv',
+          ['ID','Tên sản phẩm','Nhà bán hàng','Mùa','Ngành hàng','Giá','% hoa hồng','% ads','Mẫu miễn phí','Spark Ads','Số KOC cần','Follower tối thiểu','Đã bán','Link TikTok Shop','Hạn đăng ký','Trạng thái','Link BookAff','Ngày tạo'],
+          rows.map(x => [x.id,x.name,x.seller_name,SEASONS[x.season]||x.season,x.category,x.price,x.commission,x.ads_percent||0,x.free_sample?'Có':'Không',x.spark?'Có':'Không',x.koc_needed,x.min_followers,x.sold,x.tiktok_link,x.deadline,x.status,url.origin+'/p/'+x.id,x.created_at]));
+      }
+      if (kind === 'live-jobs') {
+        const rows = (await env.DB.prepare(`SELECT j.*, u.name AS seller_name FROM live_jobs j JOIN users u ON u.id=j.seller_id ORDER BY j.id`).all()).results;
+        return csvResponse('bookaff-live-jobs-' + stamp + '.csv',
+          ['ID','Tiêu đề','Nhà bán hàng','Ngành','Sản phẩm live','Giờ live','Thời lượng (phút)','Địa điểm','Online','Cát-xê','% hoa hồng live','Follower tối thiểu','Yêu cầu','Trạng thái','Nguồn','Link nguồn','Link BookAff','Ngày tạo'],
+          rows.map(x => [x.id,x.title,x.seller_name,x.category,x.product_name,x.live_at,x.duration_min,x.location,x.online?'Online':'Tại shop',x.fee,x.commission,x.min_followers,x.requirements,x.status,x.source_label||'Đăng ký BookAff',x.source_url,url.origin+'/j/'+x.id,x.created_at]));
+      }
+      const rows = (await env.DB.prepare(`SELECT c.*, s.name AS seller_name, k.name AS koc_name,
+        COALESCE(p.name, 'Job Live: ' || j.title) AS item_name, j.live_at
+        FROM collaborations c JOIN users s ON s.id=c.seller_id JOIN users k ON k.id=c.koc_id
+        LEFT JOIN products p ON p.id=c.product_id LEFT JOIN live_jobs j ON j.id=c.live_job_id ORDER BY c.id`).all()).results;
+      const stageLabel = Object.fromEntries(PIPELINE.map(x => [x.key, x.label]));
+      return csvResponse('bookaff-collaborations-' + stamp + '.csv',
+        ['ID','Sản phẩm/Job live','Nhà bán hàng','KOC','Tiến độ','Shop xác nhận xong','KOC xác nhận xong','Giờ live','Quyền dùng nội dung','Ngày tạo','Cập nhật'],
+        rows.map(x => [x.id,x.item_name,x.seller_name,x.koc_name,stageLabel[x.pipeline_stage]||x.pipeline_stage,x.seller_done?'Có':'Chưa',x.koc_done?'Có':'Chưa',x.live_at||'',x.content_rights,x.created_at,x.updated_at]));
+    }
     return err('Không tìm thấy API quản trị', 404);
   }
   return err('Không tìm thấy API', 404);
@@ -1060,6 +1187,15 @@ function clientApp() {
   const safeHref = u => /^https?:\/\//i.test(String(u || '')) ? esc(u) : '#';
   const pkgKind = { video: '🎬 Video review', live: '🔴 Ca livestream', combo: '📦 Combo', khac: '✨ Khác' };
   const stageLabel = k => (pipelineStages.find(x => x.key === k) || {}).label || k || 'Đã chốt hợp tác';
+  function liveCountdown(j) {
+    if (!j.live_at_ms) return '';
+    const diff = j.live_at_ms - Date.now();
+    if (diff <= 0) return '🔴 Đang live / vừa bắt đầu';
+    const h = Math.floor(diff / 3600000), m = Math.round((diff % 3600000) / 60000);
+    if (h >= 24) return 'Còn ' + Math.floor(h / 24) + ' ngày ' + (h % 24) + ' giờ nữa';
+    if (h >= 1) return '⏰ Còn ' + h + ' giờ ' + m + ' phút nữa';
+    return '⏰ Còn ' + Math.max(m, 1) + ' phút nữa';
+  }
   function favBtn(type, id, isFav) { return me ? `<button class="ghost" onclick="toggleFav('${type}',${id})">${isFav ? '❤️ Đã lưu' : '🤍 Lưu'}</button>` : ''; }
   function shareBtn(path) { return `<button class="ghost" onclick="copyShare('${path}')">🔗 Chia sẻ</button>`; }
   window.copyShare = async path => { const url = location.origin + path; try { await navigator.clipboard.writeText(url); alert('Đã copy link: ' + url); } catch (e) { prompt('Copy link chia sẻ:', url); } };
@@ -1071,7 +1207,8 @@ function clientApp() {
   function userCard(u) {
     const roleLabel = u.role === 'seller' ? 'Nhà bán hàng' : 'KOC';
     return `<div class="card">
-      ${u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:50%">` : ''}
+      ${u.cover_url ? `<img src="${esc(u.cover_url)}" alt="" loading="lazy" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:10px">` : ''}
+      ${u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="" loading="lazy" style="width:64px;height:64px;object-fit:cover;border-radius:50%">` : ''}
       <h3>${esc(u.name)} <span class="badge">${roleLabel}</span>${u.role === 'koc' ? (u.accepts_live ? ' <span class="badge" style="background:#dcfce7;color:#15803d">🔴 Nhận live</span>' : (u.source_label ? ' <span class="badge" style="background:#fef9c3;color:#854d0e">Chưa rõ nhận live</span>' : ' <span class="badge" style="background:#f3f4f6;color:#6b7280">Không nhận live</span>')) : ''}${u.source_label ? ' <span class="badge" style="background:#ffedd5;color:#9a3412">' + esc(u.source_label) + '</span>' : ''}</h3>
       ${u.source_label ? '<p class="muted">Hồ sơ cộng đồng, chưa đăng ký BookAff — thông tin chưa xác thực, không hiển thị liên hệ.</p>' : ''}
       ${u.source_url ? `<p><a href="${safeHref(u.source_url)}" target="_blank" rel="noopener">${u.source_label && u.source_label.includes('TikTok') ? 'Xem profile TikTok' : 'Xem bài gốc'}</a></p>` : ''}
@@ -1097,7 +1234,7 @@ function clientApp() {
   }
   function productCard(p) {
     return `<div class="card">
-      ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" style="width:100%;height:180px;object-fit:cover;border-radius:8px">` : ''}
+      ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" style="width:100%;height:180px;object-fit:cover;border-radius:8px">` : ''}
       <h3>${esc(p.name)} <span class="badge">${esc(p.season_label)}</span></h3>
       <p class="muted">${esc(p.category || '')}</p>
       <div style="display:flex;gap:10px;align-items:center;background:#f9fafb;border:1px solid #eef0f3;border-radius:10px;padding:10px;margin:8px 0">
@@ -1282,7 +1419,12 @@ function clientApp() {
           <b>${esc(me.role === 'koc' ? i.seller_name : i.koc_name)}</b> — ${i.product_name ? 'Sản phẩm: ' + esc(i.product_name) : 'Job live: ' + esc(i.job_title || '')}
           ${i.message ? '<br><span class="muted">' + esc(i.message) + '</span>' : ''} — trạng thái: <b>${esc(i.status)}</b>
           ${me.role === 'koc' && i.status === 'pending' ? `<br><button onclick="answerInvite(${i.id},'accept')">Chấp nhận hợp tác</button> <button class="ghost" onclick="answerInvite(${i.id},'decline')">Từ chối</button>` : ''}</div>`).join('');
-        if (d.upcoming_live && d.upcoming_live.length) html += '<h3>📅 Lịch live sắp tới</h3>' + d.upcoming_live.map(j => `<div class="card">🔴 <b>${esc(j.title)}</b><br><span class="muted">${esc(j.live_at || 'Chưa chốt giờ')}${j.location ? ' · ' + esc(j.location) : ''}${j.online ? ' · Online' : ''}</span></div>`).join('');
+        html += '<h3>📅 Lịch live của tôi</h3>' + ((d.my_live_schedule && d.my_live_schedule.length)
+          ? d.my_live_schedule.map(j => `<div class="card">🔴 <b>${esc(j.title)}</b> <span class="badge">${esc(liveCountdown(j))}</span>
+            <br><span class="muted">🕒 ${esc(j.live_at_label || j.live_at || 'Chưa chốt giờ')}${j.duration_min ? ' · ' + j.duration_min + ' phút' : ''}${j.online ? ' · 🌐 Online' : (j.location ? ' · 📍 ' + esc(j.location) : '')}${j.partner_name ? ' · Đối tác: ' + esc(j.partner_name) : ''}</span>
+            <br><span class="muted">BookAff sẽ nhắc bạn trong mục Thông báo trước giờ live 24 giờ và 2 giờ.</span>
+            <br><button class="ghost" onclick="copyShare('/j/${j.id}')">🔗 Chia sẻ job</button></div>`).join('')
+          : '<p class="muted">Chưa có lịch live nào đã chốt. Khi hợp tác job live được duyệt, lịch sẽ hiện tại đây và BookAff nhắc trước giờ live.</p>');
         if (d.favorites && d.favorites.length) html += '<h3>❤️ Đã lưu</h3>' + d.favorites.map(f => `<div class="card"><b>${esc(f.label)}</b> <span class="muted">${esc(f.sub || '')}</span>
           <button class="ghost" onclick="toggleFav('${f.target_type}',${f.target_id})">Bỏ lưu</button></div>`).join('');
         if (d.claim_requests && d.claim_requests.length) html += '<h3>Nhận hồ sơ cộng đồng</h3>' + d.claim_requests.map(c => `<div class="card">${esc(c.community_name)} — trạng thái: <b>${esc(c.status)}</b></div>`).join('');
@@ -1376,6 +1518,15 @@ function clientApp() {
            ['Claim chờ duyệt', st.pending_claims], ['Hoàn credit chờ duyệt', st.pending_refunds],
            ['Báo cáo nội dung chờ', st.pending_content_reports], ['Báo cáo feedback chờ', st.pending_feedback_reports]]
           .map(([k, v]) => `<div class="card"><h4>${k}</h4><p style="font-size:24px"><b>${fmt(v)}</b></p></div>`).join('') + '</div>';
+        html += `<h3>📥 Xuất dữ liệu CSV (mở bằng Excel)</h3><div class="card">
+          <p class="muted">File CSV không chứa email, Zalo hay mật khẩu của người dùng.</p>
+          <div class="filters">
+          <a href="/api/admin/export/koc.csv"><button>⬇ KOC</button></a>
+          <a href="/api/admin/export/sellers.csv"><button>⬇ Nhà bán hàng</button></a>
+          <a href="/api/admin/export/products.csv"><button>⬇ Sản phẩm</button></a>
+          <a href="/api/admin/export/live-jobs.csv"><button>⬇ Job live</button></a>
+          <a href="/api/admin/export/collaborations.csv"><button>⬇ Hợp tác</button></a>
+          </div></div>`;
         html += '<h3>Nhận hồ sơ cộng đồng (claim)</h3>' + (d.claims.map(c => `<div class="card">
           <b>${esc(c.user_name)}</b> (${esc(c.user_email)}${c.user_tiktok ? ' · ' + esc(c.user_tiktok) : ''}) muốn nhận hồ sơ
           <b>${esc(c.community_name)}</b> (${esc(c.community_tiktok || '')}) <span class="badge">${esc(c.source_label || '')}</span>
@@ -1558,7 +1709,11 @@ function clientApp() {
       ${me.role === 'koc' ? `<label><input type="checkbox" name="accepts_live" ${me.accepts_live ? 'checked' : ''}> 🔴 Tôi có nhận livestream (nhận job live)</label>` : ''}
       <button>Lưu hồ sơ</button></form>
       <div class="form"><label>Ảnh đại diện (JPG/PNG/WebP, tối đa 5MB)
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="uploadAvatar(this)"></label></div>
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="uploadAvatar(this)"></label>
+      <label>Ảnh bìa trang hồ sơ chia sẻ (JPG/PNG/WebP, tối đa 5MB)
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="uploadCover(this)"></label>
+      <p class="muted">Trang hồ sơ công khai của bạn: <a href="/u/${me.id}" target="_blank">/u/${me.id}</a>
+      <button class="ghost" onclick="copyShare('/u/${me.id}')">🔗 Copy link chia sẻ</button></p></div>
       ${me.role === 'koc' ? `<h3>Thư viện nội dung của tôi</h3><div id="my-contents">Đang tải...</div>
       <form class="form" onsubmit="return doContent(event)">
         <label>Link video TikTok <input name="video_url" required placeholder="https://www.tiktok.com/@.../video/..."></label>
@@ -1596,6 +1751,10 @@ function clientApp() {
   window.doPackage = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
     post('/api/packages', f).then(() => { alert('Đã thêm gói dịch vụ!'); showProfile(); }).catch(e => alert(e.message)); return false; };
   window.deletePackage = async id => { await post('/api/packages/' + id + '/delete'); showProfile(); };
+  window.uploadCover = async input => { const file = input.files[0]; if (!file) return;
+    const up = await fetch('/api/upload?kind=cover', { method: 'POST', headers: { 'content-type': file.type }, body: file });
+    const d = await up.json().catch(() => ({}));
+    alert(up.ok ? 'Đã cập nhật ảnh bìa! Xem tại trang hồ sơ chia sẻ của bạn.' : 'Upload lỗi: ' + (d.error || up.status)); if (up.ok) render(); };
   window.uploadAvatar = async input => { const file = input.files[0]; if (!file) return;
     const up = await fetch('/api/upload?kind=avatar', { method: 'POST', headers: { 'content-type': file.type }, body: file });
     const d = await up.json().catch(() => ({}));
@@ -1639,6 +1798,8 @@ function clientApp() {
   (async () => {
     const d = await api('/api/me');
     me = d.user; seasons = d.seasons; criteria = d.criteria; unlockCost = d.unlock_cost; pipelineStages = d.pipeline || [];
+    const qTab = new URLSearchParams(location.search).get('tab');
+    if (['products','koc','sellers','live','dashboard','messages','notifications','faq','admin'].includes(qTab)) tab = qTab;
     render();
     api('/api/stats').then(r => { const el = document.getElementById('site-stats'); if (el && r.stats) el.textContent = 'Hiện có ' + r.stats.koc + ' KOC (' + r.stats.koc_live + ' nhận live) · ' + r.stats.live_jobs + ' job live đang mở · ' + r.stats.products + ' sản phẩm đang tuyển KOC · ' + r.stats.collaborations + ' hợp tác đã chốt.'; }).catch(() => {});
     Promise.all([api('/api/users?role=koc&sort=performance'), api('/api/live-jobs?sort=newest')]).then(([k, j]) => {
@@ -1653,17 +1814,51 @@ function clientApp() {
 
 
 // ---------- Trang chia sẻ công khai /u/:id /p/:id /j/:id (SEO + OG) ----------
-function sharePage(title, desc, bodyHtml, canonical) {
+function sharePage(title, desc, bodyHtml, canonical, opts = {}) {
   const t = escHtml(title), d = escHtml(desc);
+  const img = opts.image ? escHtml(opts.image) : '';
   return new Response(`<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${t} | BookAff</title><meta name="description" content="${d}">
+<link rel="canonical" href="${escHtml(canonical)}">
 <meta property="og:title" content="${t} | BookAff"><meta property="og:description" content="${d}">
-<meta property="og:type" content="website"><link rel="canonical" href="${escHtml(canonical)}">
-<style>body{font-family:system-ui,sans-serif;margin:0;background:#f6f7f9;color:#16181d}main{max-width:720px;margin:0 auto;padding:24px}.card{background:#fff;border-radius:14px;padding:22px}.badge{background:#ffe4ea;color:#c9184a;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600}.muted{color:#6b7280}a.btn{display:inline-block;background:#fe2c55;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600}</style>
-</head><body><main><p><a href="/">← BookAff</a></p><div class="card">${bodyHtml}
-<p style="margin-top:18px"><a class="btn" href="/">Mở BookAff để kết nối</a></p></div></main></body></html>`,
-    { headers: { 'content-type': 'text/html; charset=utf-8' } });
+<meta property="og:type" content="${escHtml(opts.type || 'website')}"><meta property="og:url" content="${escHtml(canonical)}">
+<meta property="og:site_name" content="BookAff"><meta property="og:locale" content="vi_VN">
+${img ? `<meta property="og:image" content="${img}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${img}">` : '<meta name="twitter:card" content="summary">'}
+<meta name="twitter:title" content="${t} | BookAff"><meta name="twitter:description" content="${d}">
+${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd).replace(/</g, '\\u003c')}</script>` : ''}
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;margin:0;background:#f6f7f9;color:#16181d}
+main{max-width:820px;margin:0 auto;padding:18px 14px 40px}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.logo{font-size:22px;font-weight:800;color:#16181d;text-decoration:none}.logo span{color:#fe2c55}
+.card{background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.07)}
+.cover{height:170px;background:linear-gradient(120deg,#16181d,#fe2c55 70%,#ff7a59);background-size:cover;background-position:center}
+.body{padding:0 22px 24px}
+.avatar{width:104px;height:104px;border-radius:50%;object-fit:cover;border:4px solid #fff;margin-top:-52px;background:#ffe4ea;display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:800;color:#c9184a}
+h1{margin:10px 0 6px;font-size:28px;line-height:1.2}h2{margin:26px 0 10px;font-size:19px}
+.badge{display:inline-block;background:#ffe4ea;color:#c9184a;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;margin:2px 2px 2px 0}
+.badge.green{background:#dcfce7;color:#15803d}.badge.amber{background:#ffedd5;color:#9a3412}.badge.gray{background:#f3f4f6;color:#4b5563}
+.muted{color:#6b7280}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
+.stat{background:#f9fafb;border:1px solid #eef0f3;border-radius:12px;padding:12px;text-align:center}
+.stat b{display:block;font-size:20px}.stat span{font-size:12px;color:#6b7280}
+.pkg{border:1px solid #fed7aa;background:#fff7ed;border-radius:12px;padding:12px;margin:8px 0}
+.item{border-top:1px solid #eef0f3;padding:10px 0}.price{color:#fe2c55;font-weight:800}
+.cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+a.btn{display:inline-block;background:#fe2c55;color:#fff;padding:11px 18px;border-radius:9px;text-decoration:none;font-weight:700}
+a.btn.ghost{background:#fff;color:#16181d;border:1px solid #d1d5db}
+a{color:#fe2c55;word-break:break-word}
+@media(max-width:640px){.cover{height:120px}h1{font-size:23px}.body{padding:0 16px 20px}.cta a.btn{flex:1;text-align:center}}
+</style></head><body><main>
+<div class="topbar"><a class="logo" href="/">Book<span>Aff</span></a><a href="/">← Về trang chủ</a></div>
+<div class="card">${bodyHtml}</div>
+<p class="muted" style="text-align:center;margin-top:16px">BookAff — sàn kết nối Nhà bán hàng ↔ KOC TikTok Affiliate · feedback kín 2 chiều</p>
+</main></body></html>`,
+    { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+}
+function tiktokUrl(handle) {
+  const h = String(handle || '').trim().replace(/^@/, '');
+  return /^[A-Za-z0-9._]{2,30}$/.test(h) ? 'https://www.tiktok.com/@' + h : '';
 }
 async function shareRoute(req, env, url) {
   const m = url.pathname.match(/^\/(u|p|j)\/(\d+)$/);
@@ -1674,35 +1869,97 @@ async function shareRoute(req, env, url) {
     if (!u || u.hidden) return new Response('Hồ sơ không còn hiển thị (có thể đã được gộp vào tài khoản chủ kênh).', { status: 404 });
     const stats = await ratingStats(env, u.id);
     const role = u.role === 'koc' ? 'KOC' : 'Nhà bán hàng';
-    const desc = `${role} ${u.niche || ''} · ${(u.followers || 0).toLocaleString('vi-VN')} follower${stats.rating ? ' · ⭐ ' + stats.rating : ''}${u.accepts_live ? ' · Nhận live' : ''} trên BookAff`;
-    return sharePage(u.name + ' — ' + role, desc,
-      `<h1>${escHtml(u.name)} <span class="badge">${role}</span>${u.source_label ? ' <span class="badge">' + escHtml(u.source_label) + '</span>' : ''}${u.verified ? ' <span class="badge">✓ Đã xác thực</span>' : ''}</h1>
-       <p class="muted">${escHtml(u.niche || '')}${u.area ? ' · ' + escHtml(u.area) : ''}${u.tiktok ? ' · TikTok ' + escHtml(u.tiktok) : ''}</p>
-       <p>Follower: <b>${(u.followers || 0).toLocaleString('vi-VN')}</b> · View TB: <b>${(u.avg_views || 0).toLocaleString('vi-VN')}</b>${stats.rating ? ' · ⭐ ' + stats.rating + ' (' + stats.feedback_count + ' feedback)' : ''}${u.accepts_live ? ' · 🔴 Nhận live' : ''}</p>
-       <p>${escHtml(u.bio || '')}</p>
-       ${u.source_label ? '<p class="muted">Hồ sơ cộng đồng, chưa đăng ký BookAff — thông tin chưa xác thực.</p>' : ''}`,
-      origin + '/u/' + id);
+    const isKoc = u.role === 'koc';
+    const desc = `${role} ${u.niche || ''}${u.area ? ' tại ' + u.area : ''} · ${(u.followers || 0).toLocaleString('vi-VN')} follower${stats.rating ? ' · ⭐ ' + stats.rating + ' (' + stats.feedback_count + ' feedback)' : ''}${u.accepts_live ? ' · Nhận livestream' : ''} — kết nối trên BookAff`;
+    const packages = isKoc ? (await env.DB.prepare('SELECT * FROM koc_packages WHERE user_id=? ORDER BY id').bind(u.id).all()).results : [];
+    const contents = isKoc ? await contentLibrary(env, u.id) : [];
+    const perf = isKoc ? await performanceStats(env, u.id) : null;
+    const products = !isKoc ? (await env.DB.prepare('SELECT * FROM products WHERE seller_id=? ORDER BY id DESC LIMIT 20').bind(u.id).all()).results : [];
+    const jobs = !isKoc ? (await env.DB.prepare('SELECT * FROM live_jobs WHERE seller_id=? ORDER BY id DESC LIMIT 20').bind(u.id).all()).results : [];
+    const feedbacks = (await env.DB.prepare(
+      `SELECT f.*, u.name AS from_name FROM feedbacks f JOIN users u ON u.id=f.from_user
+       WHERE f.to_user=? AND COALESCE(f.hidden,0)=0
+       AND (SELECT COUNT(*) FROM feedbacks f2 WHERE f2.collab_id=f.collab_id AND COALESCE(f2.hidden,0)=0) >= 2
+       ORDER BY f.id DESC LIMIT 10`).bind(u.id).all()).results;
+    const pkgKind = { video: '🎬 Video review', live: '🔴 Ca livestream', combo: '📦 Combo', khac: '✨ Khác' };
+    const cover = u.cover_key ? origin + '/img/' + u.cover_key : '';
+    const avatar = u.avatar_key ? origin + '/img/' + u.avatar_key : '';
+    const tt = tiktokUrl(u.tiktok);
+    const initial = escHtml(String(u.name || 'B').trim().charAt(0).toUpperCase());
+    const body = `
+      <div class="cover"${cover ? ` style="background-image:url('${escHtml(cover)}')"` : ''}></div>
+      <div class="body">
+      ${avatar ? `<img class="avatar" src="${escHtml(avatar)}" alt="${escHtml(u.name)}">` : `<div class="avatar">${initial}</div>`}
+      <h1>${escHtml(u.name)}</h1>
+      <p><span class="badge">${role}</span>${u.verified ? '<span class="badge green">✓ Đã xác thực</span>' : ''}${isKoc && u.accepts_live ? '<span class="badge green">🔴 Nhận livestream</span>' : ''}${u.source_label ? '<span class="badge amber">' + escHtml(u.source_label) + '</span>' : '<span class="badge gray">Đã đăng ký BookAff</span>'}</p>
+      <p class="muted">${escHtml(u.niche || '')}${u.area ? ' · 📍 ' + escHtml(u.area) : ''}${u.tiktok ? ' · TikTok ' + escHtml(u.tiktok) : ''}</p>
+      <div class="stats">
+        <div class="stat"><b>${(u.followers || 0).toLocaleString('vi-VN')}</b><span>Follower</span></div>
+        <div class="stat"><b>${(u.avg_views || 0).toLocaleString('vi-VN')}</b><span>View trung bình</span></div>
+        <div class="stat"><b>${(u.gmv || 0).toLocaleString('vi-VN')}đ</b><span>GMV</span></div>
+        <div class="stat"><b>${stats.rating ? '⭐ ' + stats.rating : '—'}</b><span>${stats.feedback_count} feedback${stats.want_again_pct != null ? ' · ' + stats.want_again_pct + '% hợp tác lại' : ''}</span></div>
+        ${perf && (perf.confirmed_videos || perf.confirmed_orders) ? `<div class="stat"><b>${perf.confirmed_orders.toLocaleString('vi-VN')} đơn</b><span>Hiệu quả đã xác nhận · ${perf.confirmed_videos} video</span></div>` : ''}
+        ${!isKoc ? `<div class="stat"><b>${products.length}</b><span>Sản phẩm đang đăng</span></div><div class="stat"><b>${jobs.length}</b><span>Job live</span></div>` : ''}
+      </div>
+      ${u.bio ? '<h2>Giới thiệu</h2><p>' + escHtml(u.bio).replace(/\n/g, '<br>') + '</p>' : ''}
+      ${u.source_label ? '<p class="muted">Hồ sơ cộng đồng tổng hợp từ nguồn công khai, chưa đăng ký BookAff — thông tin chưa xác thực và không hiển thị liên hệ. Chủ kênh có thể nhận hồ sơ trên BookAff.</p>' : ''}
+      ${packages.length ? '<h2>Gói dịch vụ</h2>' + packages.map(pk => `<div class="pkg">${pkgKind[pk.kind] || '✨'} <b>${escHtml(pk.title)}</b> — <span class="price">${(pk.price || 0).toLocaleString('vi-VN')}đ</span>${pk.delivery_days ? ' · giao ' + pk.delivery_days + ' ngày' : ''}${pk.description ? '<br><span class="muted">' + escHtml(pk.description) + '</span>' : ''}</div>`).join('') : ''}
+      ${contents.length ? '<h2>Thư viện video</h2>' + contents.slice(0, 12).map(c => `<div class="item">🎬 <a href="${escHtml(safeUrl(c.video_url))}" rel="noopener" target="_blank">${escHtml(c.title || c.video_url)}</a> <span class="badge gray">${escHtml(c.source || '')}</span>${c.product_name ? '<br><span class="muted">' + escHtml(c.product_name) + '</span>' : ''}${c.rights_note ? '<br><span class="muted">Quyền dùng nội dung: ' + escHtml(c.rights_note) + '</span>' : ''}</div>`).join('') : ''}
+      ${products.length ? '<h2>Sản phẩm đang tuyển KOC</h2>' + products.map(pr => `<div class="item"><a href="/p/${pr.id}"><b>${escHtml(pr.name)}</b></a> <span class="badge">${escHtml(SEASONS[pr.season] || pr.season)}</span><br><span class="muted">${escHtml(pr.category || '')} · Hoa hồng <b>${pr.commission}%</b> · Ads <b>${pr.ads_percent || 0}%</b>${pr.status === 'closed' ? ' · Đã đóng' : ''}</span></div>`).join('') : ''}
+      ${jobs.length ? '<h2>Job live của shop</h2>' + jobs.map(j => `<div class="item">🔴 <a href="/j/${j.id}"><b>${escHtml(j.title)}</b></a><br><span class="muted">${escHtml(j.category || '')}${j.live_at ? ' · ' + escHtml(fmtLiveAt(j.live_at)) : ''}${j.fee ? ' · Cát-xê ' + j.fee.toLocaleString('vi-VN') + 'đ' : ''}${j.status === 'closed' ? ' · Đã đóng' : ''}</span></div>`).join('') : ''}
+      ${feedbacks.length ? '<h2>Feedback từ đối tác đã hợp tác thật</h2>' + feedbacks.map(f => `<div class="item"><span class="badge green">Đã hợp tác thật</span> <b>${escHtml(f.from_name)}</b><br>${escHtml(f.comment || '')}<br><span class="muted">Muốn hợp tác lại: ${f.want_again ? 'Có' : 'Không'}</span></div>`).join('') : ''}
+      <div class="cta">
+        <a class="btn" href="/?tab=${isKoc ? 'koc' : 'sellers'}">${u.source_label ? 'Mở BookAff để kết nối' : (isKoc ? 'Mời KOC này hợp tác trên BookAff' : 'Xem shop trên BookAff')}</a>
+        ${tt ? `<a class="btn ghost" href="${escHtml(tt)}" rel="noopener" target="_blank">Xem TikTok</a>` : ''}
+        ${safeUrl(u.source_url) ? `<a class="btn ghost" href="${escHtml(safeUrl(u.source_url))}" rel="noopener" target="_blank">Xem nguồn gốc</a>` : ''}
+      </div>
+      </div>`;
+    return sharePage(u.name + ' — ' + role, desc, body, origin + '/u/' + id, {
+      image: cover || avatar, type: 'profile',
+      jsonLd: { '@context': 'https://schema.org', '@type': isKoc ? 'Person' : 'Organization', name: u.name, description: desc, url: origin + '/u/' + id, ...(tt ? { sameAs: [tt] } : {}) },
+    });
   }
   if (m[1] === 'p') {
     const pr = await env.DB.prepare('SELECT p.*, u.name AS seller_name FROM products p JOIN users u ON u.id=p.seller_id WHERE p.id=?').bind(id).first();
     if (!pr) return new Response('Không tìm thấy sản phẩm', { status: 404 });
     const desc = `Hoa hồng ${pr.commission}% · Ads ${pr.ads_percent || 0}% · ${pr.category || ''} · Shop ${pr.seller_name} tuyển KOC review trên BookAff`;
     return sharePage(pr.name, desc,
-      `<h1>${escHtml(pr.name)} <span class="badge">${escHtml(SEASONS[pr.season] || pr.season)}</span></h1>
+      `<div class="body" style="padding-top:22px"><h1>${escHtml(pr.name)} <span class="badge">${escHtml(SEASONS[pr.season] || pr.season)}</span></h1>
        <p class="muted">${escHtml(pr.category || '')} · Nhà bán hàng: <b>${escHtml(pr.seller_name)}</b></p>
        <p>Giá: <b>${(pr.price || 0).toLocaleString('vi-VN')}đ</b> · Hoa hồng: <b>${pr.commission}%</b> · Ads: <b>${pr.ads_percent || 0}%</b>${pr.free_sample ? ' · ✅ Mẫu miễn phí' : ''}</p>
-       <p>${escHtml(pr.description || '')}</p>`, origin + '/p/' + id);
+       <p>${escHtml(pr.description || '')}</p>
+       <div class="cta"><a class="btn" href="/?tab=products">Đăng ký review trên BookAff</a><a class="btn ghost" href="/u/${pr.seller_id}">Xem hồ sơ shop</a></div></div>`,
+      origin + '/p/' + id, { image: pr.image_key ? origin + '/img/' + pr.image_key : '' });
   }
   const j = await env.DB.prepare('SELECT j.*, u.name AS seller_name FROM live_jobs j JOIN users u ON u.id=j.seller_id WHERE j.id=?').bind(id).first();
   if (!j) return new Response('Không tìm thấy job live', { status: 404 });
   const desc = `Job live ${j.category || ''}${j.fee ? ' · Cát-xê ' + j.fee.toLocaleString('vi-VN') + 'đ' : ''}${j.commission ? ' · Hoa hồng ' + j.commission + '%' : ''} trên BookAff`;
   return sharePage(j.title, desc,
-    `<h1>🔴 ${escHtml(j.title)} <span class="badge">${escHtml(j.category || 'Job Live')}</span>${j.source_label ? ' <span class="badge">' + escHtml(j.source_label) + '</span>' : ''}</h1>
+    `<div class="body" style="padding-top:22px"><h1>🔴 ${escHtml(j.title)} <span class="badge">${escHtml(j.category || 'Job Live')}</span>${j.source_label ? ' <span class="badge">' + escHtml(j.source_label) + '</span>' : ''}</h1>
      <p class="muted">Nhà bán hàng: <b>${escHtml(j.seller_name)}</b>${j.location ? ' · ' + escHtml(j.location) : ''}${j.live_at ? ' · ' + escHtml(j.live_at) : ''}</p>
      <p>${j.fee ? 'Cát-xê: <b>' + j.fee.toLocaleString('vi-VN') + 'đ</b>' : ''}${j.commission ? ' · Hoa hồng live: <b>' + j.commission + '%</b>' : ''}</p>
      <p>${escHtml(j.description || j.requirements || '')}</p>
-     ${safeUrl(j.source_url) ? '<p><a href="' + escHtml(safeUrl(j.source_url)) + '" rel="noopener">Xem bài gốc</a></p>' : ''}`,
+     ${j.requirements ? '<p>Yêu cầu: ' + escHtml(j.requirements) + '</p>' : ''}
+     <div class="cta"><a class="btn" href="/?tab=live">Ứng tuyển trên BookAff</a>${safeUrl(j.source_url) ? '<a class="btn ghost" href="' + escHtml(safeUrl(j.source_url)) + '" rel="noopener">Xem bài gốc</a>' : ''}</div></div>`,
     origin + '/j/' + id);
+}
+
+async function sitemapRoute(env, url) {
+  const origin = url.origin;
+  const urls = [{ loc: origin + '/', priority: '1.0' }];
+  const users = await env.DB.prepare('SELECT id, created_at FROM users WHERE COALESCE(hidden,0)=0 ORDER BY id LIMIT 1000').all();
+  for (const u of users.results) urls.push({ loc: origin + '/u/' + u.id, priority: '0.8' });
+  const products = await env.DB.prepare("SELECT id FROM products WHERE status='open' ORDER BY id LIMIT 1000").all();
+  for (const x of products.results) urls.push({ loc: origin + '/p/' + x.id, priority: '0.7' });
+  const jobs = await env.DB.prepare("SELECT id FROM live_jobs WHERE status='open' ORDER BY id LIMIT 1000").all();
+  for (const x of jobs.results) urls.push({ loc: origin + '/j/' + x.id, priority: '0.7' });
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    urls.map(u => '<url><loc>' + escHtml(u.loc) + '</loc><priority>' + u.priority + '</priority></url>').join('\n') + '\n</urlset>';
+  return new Response(xml, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+}
+function robotsRoute(url) {
+  return new Response('User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ' + url.origin + '/sitemap.xml\n',
+    { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
 }
 
 function page() {
@@ -1712,6 +1969,9 @@ function page() {
 <meta name="description" content="BookAff kết nối nhà bán hàng TikTok Shop với KOC affiliate: sản phẩm % hoa hồng + % ads theo mùa, job live, feedback 2 chiều.">
 <meta property="og:title" content="BookAff — Kết nối Nhà bán hàng & KOC TikTok">
 <meta property="og:description" content="Đăng sản phẩm tuyển KOC review, đăng job live, feedback 2 chiều sau hợp tác.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="BookAff"><meta property="og:locale" content="vi_VN">
+<meta name="twitter:card" content="summary"><meta name="theme-color" content="#16181d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%2316181d'/%3E%3Ctext x='50' y='68' font-size='58' font-family='Arial' font-weight='bold' fill='%23fe2c55' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 <style>
 body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;margin:0;background:#f6f7f9;color:#16181d}
 header{background:#16181d;color:#fff;padding:14px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
@@ -1739,7 +1999,7 @@ a{color:#fe2c55}
 .timeline span{border:1px solid #e5e7eb;border-radius:999px;padding:4px 10px;background:#f9fafb;color:#6b7280}
 .timeline span.done{background:#dcfce7;border-color:#86efac;color:#15803d;font-weight:600}
 .timeline span.arrow{border:0;background:none;padding:0}
-@media (max-width:640px){main{padding:12px}.grid{grid-template-columns:1fr}header{padding:12px}nav{padding:10px 12px;overflow-x:auto;flex-wrap:nowrap}nav button{white-space:nowrap}.hero{padding:16px}.form{max-width:none}.filters input,.filters select{max-width:100%}}
+@media (max-width:640px){main{padding:12px}.grid{grid-template-columns:1fr}header{padding:12px}nav{padding:10px 12px;overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch}nav button{white-space:nowrap;min-height:40px}button{min-height:40px}.hero{padding:16px}.hero h2{font-size:19px}.form{max-width:none}.filters input,.filters select{max-width:100%;flex:1 1 140px}input,select,textarea{font-size:16px}.card{padding:14px}}
 </style></head><body>
 <header><h1>Book<span>Aff</span></h1><div id="head-actions"></div></header>
 <nav>
@@ -1777,12 +2037,14 @@ export default {
       headers.set('cache-control', 'public, max-age=31536000, immutable');
       return new Response(obj.body, { headers });
     }
+    if (url.pathname === '/robots.txt') return robotsRoute(url);
+    if (url.pathname === '/sitemap.xml') { try { return await sitemapRoute(env, url); } catch (e) { return new Response('Lỗi sitemap', { status: 500 }); } }
     const share = await shareRoute(req, env, url).catch(() => null);
     if (share) return share;
     if (url.pathname.startsWith('/api/')) {
       try { return await api(req, env, url); }
       catch (e) { return err('Lỗi hệ thống: ' + e.message, 500); }
     }
-    return new Response(page(), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    return new Response(page(), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' } });
   },
 };

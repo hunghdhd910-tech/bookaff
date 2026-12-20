@@ -34,7 +34,7 @@ def cf_execute(code: str):
 
 
 def migrate():
-    mig = (HERE / "migration-2026-12-21-features2.sql").read_text()
+    mig = (HERE / "migration-2026-12-21-features3.sql").read_text()
     lines = [l for l in mig.splitlines() if not l.strip().startswith("--")]
     stmts = [s.strip() for s in "\n".join(lines).split(";\n") if s.strip()]
     code = f"""
@@ -89,9 +89,10 @@ def smoke():
             return r.status, r.read().decode("utf-8", "replace")
 
     for path, needle in [
-        ("/", "Quản trị"),
-        ("/", "home-latest"),
-        ("/api/stats", '"koc":43'),
+        ("/", "Lịch live của tôi"),
+        ("/", "Xuất dữ liệu CSV"),
+        ("/robots.txt", "Sitemap:"),
+        ("/sitemap.xml", "/u/"),
         ("/api/users?role=koc&sort=performance", '"users"'),
         ("/api/live-jobs?sort=upcoming", '"jobs"'),
         ("/api/products?sort=commission", '"products"'),
@@ -99,7 +100,11 @@ def smoke():
         status, text = get(path)
         print(path, status, "OK" if needle in text else f"MISSING {needle!r}")
         assert status == 200 and needle in text, path
-    print("Smoke test passed. 43 KOC / 26 job live must still be intact (check /api/stats).")
+    status, text = get("/api/stats")
+    stats = json.loads(text)["stats"]
+    print("stats", stats)
+    assert stats["koc"] >= 43 and stats["live_jobs"] >= 26, stats
+    print("Smoke test passed. Du lieu that con nguyen (KOC>=43, job live>=26).")
 
 
 if __name__ == "__main__":
