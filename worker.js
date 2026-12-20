@@ -62,6 +62,8 @@ async function decorateUser(env, viewer, u) {
   const see = await canSeeContact(env, viewer, u.id);
   const out = publicUser(u, { ...stats, contact_unlocked: see, avatar_url: u.avatar_key ? '/img/' + u.avatar_key : '' });
   if (!see) out.zalo = '';
+  if (!viewer || viewer.id !== u.id) delete out.email;
+  if (u.source_label) out.zalo = '';
   if (u.role === 'seller') {
     const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM products WHERE seller_id=?').bind(u.id).first();
     out.product_count = c.n;
@@ -449,13 +451,15 @@ function clientApp() {
     const roleLabel = u.role === 'seller' ? 'Nhà bán hàng' : 'KOC';
     return `<div class="card">
       ${u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:50%">` : ''}
-      <h3>${esc(u.name)} <span class="badge">${roleLabel}</span>${u.role === 'koc' ? (u.accepts_live ? ' <span class="badge" style="background:#dcfce7;color:#15803d">🔴 Nhận live</span>' : ' <span class="badge" style="background:#f3f4f6;color:#6b7280">Không nhận live</span>') : ''}</h3>
+      <h3>${esc(u.name)} <span class="badge">${roleLabel}</span>${u.role === 'koc' ? (u.accepts_live ? ' <span class="badge" style="background:#dcfce7;color:#15803d">🔴 Nhận live</span>' : (u.source_label ? ' <span class="badge" style="background:#fef9c3;color:#854d0e">Chưa rõ nhận live</span>' : ' <span class="badge" style="background:#f3f4f6;color:#6b7280">Không nhận live</span>')) : ''}${u.source_label ? ' <span class="badge" style="background:#ffedd5;color:#9a3412">' + esc(u.source_label) + '</span>' : ''}</h3>
+      ${u.source_label ? '<p class="muted">Hồ sơ cộng đồng, chưa đăng ký BookAff — thông tin chưa xác thực, không hiển thị liên hệ.</p>' : ''}
+      ${u.source_url ? `<p><a href="${esc(u.source_url)}" target="_blank" rel="noopener">${u.source_label && u.source_label.includes('TikTok') ? 'Xem profile TikTok' : 'Xem bài gốc'}</a></p>` : ''}
       <p class="muted">${esc(u.niche || '')} ${u.tiktok ? '· TikTok: ' + esc(u.tiktok) : ''}</p>
       <p>Follower: <b>${fmt(u.followers)}</b> · View TB: <b>${fmt(u.avg_views)}</b> · GMV: <b>${fmt(u.gmv)}đ</b></p>
       ${u.role === 'seller' ? `<p>Sản phẩm đang đăng: <b>${u.product_count || 0}</b></p>` : ''}
       <p>${stars(u.rating)} (${u.feedback_count || 0} feedback)${u.want_again_pct != null ? ' · ' + u.want_again_pct + '% muốn hợp tác lại' : ''}</p>
       <p class="muted">${esc(u.bio || '')}</p>
-      ${u.contact_unlocked && u.zalo ? `<p>Zalo: <b>${esc(u.zalo)}</b></p>` : (me && me.id !== u.id ? `<button onclick="unlock(${u.id})">Mở liên hệ (${unlockCost} credit)</button>` : '<p class="muted">Liên hệ Zalo đang ẩn</p>')}
+      ${u.source_label ? '<p class="muted">Chưa có liên hệ trên BookAff</p>' : (u.contact_unlocked && u.zalo ? `<p>Zalo: <b>${esc(u.zalo)}</b></p>` : (me && me.id !== u.id ? `<button onclick="unlock(${u.id})">Mở liên hệ (${unlockCost} credit)</button>` : '<p class="muted">Liên hệ Zalo đang ẩn</p>'))}
       ${u.role === 'seller' ? `<button class="ghost" onclick="showSeller(${u.id})">Xem hồ sơ & sản phẩm của shop</button>` : ''}
       <button class="ghost" onclick="showFeedbacks(${u.id},'${esc(u.name)}')">Xem feedback</button>
       <div id="fb-${u.id}"></div>
@@ -488,7 +492,8 @@ function clientApp() {
   function liveJobCard(j) {
     const when = j.live_at ? new Date(j.live_at).toLocaleString('vi-VN') : 'Chưa chốt giờ';
     return `<div class="card">
-      <h3>🔴 ${esc(j.title)} <span class="badge">${esc(j.category || 'Job Live')}</span></h3>
+      <h3>🔴 ${esc(j.title)} <span class="badge">${esc(j.category || 'Job Live')}</span>${j.source_label ? ' <span class="badge" style="background:#ffedd5;color:#9a3412">' + esc(j.source_label) + '</span>' : ''}</h3>
+      ${j.source_url ? `<p><a href="${esc(j.source_url)}" target="_blank" rel="noopener">Xem bài gốc</a> <span class="muted">— liên hệ nhà tuyển dụng qua bài đăng gốc</span></p>` : ''}
       <div style="display:flex;gap:10px;align-items:center;background:#f9fafb;border:1px solid #eef0f3;border-radius:10px;padding:10px;margin:8px 0">
         ${j.seller_avatar_url ? `<img src="${esc(j.seller_avatar_url)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:50%">` : ''}
         <div style="flex:1"><div class="muted" style="font-size:12px">Nhà bán hàng</div>
@@ -497,14 +502,14 @@ function clientApp() {
         <button class="ghost" onclick="showSeller(${j.seller_id})">Xem shop</button>
       </div>
       ${j.product_name ? `<p>Sản phẩm live: <b>${esc(j.product_name)}</b></p>` : ''}
-      <p>🕒 ${esc(when)} · Thời lượng: <b>${j.duration_min || 60} phút</b> · ${j.online ? '🌐 Live online' : '📍 ' + esc(j.location || 'Tại shop')}</p>
-      <p style="font-size:16px">Cát-xê: <b style="color:#fe2c55">${fmt(j.fee)}đ</b> · Hoa hồng live: <b style="color:#2563eb">${j.commission}%</b></p>
+      <p>🕒 ${esc(when)}${j.duration_min ? ' · Thời lượng: <b>' + j.duration_min + ' phút</b>' : ''} · ${j.online ? '🌐 Live online' : '📍 ' + esc(j.location || 'Tại shop')}${j.online && j.location ? ' · ' + esc(j.location) : ''}</p>
+      ${j.fee || j.commission ? `<p style="font-size:16px">${j.fee ? 'Cát-xê: <b style="color:#fe2c55">' + fmt(j.fee) + 'đ</b>' : ''}${j.fee && j.commission ? ' · ' : ''}${j.commission ? 'Hoa hồng live: <b style="color:#2563eb">' + j.commission + '%</b>' : ''}</p>` : ''}
       <p>Follower tối thiểu: <b>${fmt(j.min_followers)}</b></p>
       ${j.requirements ? `<p>Yêu cầu: ${esc(j.requirements)}</p>` : ''}
       ${j.description ? `<p class="muted">${esc(j.description)}</p>` : ''}
       <p class="muted">${j.application_count} KOC đã ứng tuyển</p>
       ${j.seller_zalo ? `<p>Zalo nhà bán hàng: <b>${esc(j.seller_zalo)}</b></p>` : ''}
-      ${me && me.role === 'koc' ? (j.my_application ? `<p class="badge">Đã ứng tuyển: ${esc(j.my_application)}</p>` : `<button onclick="applyLive(${j.id})">Ứng tuyển live</button>`) : ''}
+      ${j.source_url ? '' : (me && me.role === 'koc' ? (j.my_application ? `<p class="badge">Đã ứng tuyển: ${esc(j.my_application)}</p>` : `<button onclick="applyLive(${j.id})">Ứng tuyển live</button>`) : '')}
     </div>`;
   }
   async function render() {

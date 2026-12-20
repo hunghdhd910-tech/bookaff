@@ -49,3 +49,17 @@ wrangler deploy
 Không commit secret/token: `.dev.vars`, `.wrangler/` đã nằm trong `.gitignore`.
 Credit hiện là credit test (tặng 10 khi đăng ký, nạp test trong app),
 chưa nối cổng thanh toán thật.
+
+## Dữ liệu cộng đồng (chưa xác thực)
+
+Ngoài tài khoản đăng ký thật và dữ liệu demo, BookAff hiển thị hồ sơ/job lấy từ
+nguồn cộng đồng công khai (group Facebook, TikTok) với cột `source_url`/`source_label`
+trên `users` và `live_jobs`, badge "Từ group Facebook · Chưa xác thực" hoặc
+"Từ TikTok · Chưa xác thực" kèm link bài gốc/profile. Hồ sơ cộng đồng chưa đăng ký
+BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ qua bài đăng gốc.
+
+> **Dữ liệu demo đã gỡ (2026-12-21):** toàn bộ hồ sơ/sản phẩm/job live `[Demo]`
+> và ảnh demo trên R2 đã bị xóa khỏi D1/R2. Web chỉ còn dữ liệu cộng đồng thật
+> có nguồn (job live từ group Facebook, KOC từ group Facebook/TikTok, đều ghi rõ
+> chưa xác thực/chưa đăng ký) và tài khoản đăng ký thật sau này. Sản phẩm và
+> nhà bán hàng thật chưa có thì để trống.

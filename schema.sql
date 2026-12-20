@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_key TEXT DEFAULT '',
   credits INTEGER DEFAULT 10,
   accepts_live INTEGER DEFAULT 0,
+  source_url TEXT DEFAULT '',
+  source_label TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -67,6 +69,8 @@ CREATE TABLE IF NOT EXISTS live_jobs (
   min_followers INTEGER DEFAULT 0,
   requirements TEXT DEFAULT '',
   description TEXT DEFAULT '',
+  source_url TEXT DEFAULT '',
+  source_label TEXT DEFAULT '',
   status TEXT DEFAULT 'open',
   created_at TEXT DEFAULT (datetime('now'))
 );
