@@ -646,3 +646,48 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
   twitter card), kiểm chứng bằng curl không chạy JS.
 - Test: `node --test tests/*.test.mjs` 63/63 gồm
   `tests/fixes4-2026-12-22.test.mjs`.
+
+## Đăng ký/Đăng nhập modal + Quên mật khẩu + Điều khoản/Bảo mật (22/12/2026)
+
+- Nút Đăng ký/Đăng nhập (header, menu mobile) và 2 nút hero mở form modal giữa
+  màn hình (mobile full màn hình), không còn form ở dưới trang. Đăng ký bước 1
+  chỉ gồm: 2 thẻ chọn vai trò KOC/Nhà bán hàng (nút hero chọn sẵn, nút header
+  bắt chọn), tên, email, mật khẩu ≥8 ký tự có nút hiện/ẩn (Lucide eye/eye-off),
+  mã giới thiệu thu gọn ("Có mã giới thiệu?", link `?ref=` tự mở + điền sẵn),
+  dòng đồng ý Điều khoản/Bảo mật. Chống bấm đúp khi đang gửi.
+- Sau đăng ký: bước "Hoàn thiện hồ sơ" theo vai trò lưu vào profile thật
+  (KOC: TikTok @kênh, follower/view/GMV tự khai, ngành, khu vực, Zalo, nhận
+  live; Nhà bán: tên shop, link shop TikTok/Shopee `shop_url`, ngành, khu vực
+  kho, Zalo, giới thiệu), thanh % hoàn thiện cập nhật theo ô đã điền, nút
+  "Để sau" vào thẳng giao diện theo vai trò. Zalo mặc định ẩn
+  (`contact_visibility=hidden`).
+- Ô số để trống placeholder thay vì 0; GMV tự format dấu chấm hàng nghìn khi
+  nhập (72.000.000), gửi API số nguyên.
+- Lỗi tiếng Việt ngay dưới từng ô (vai trò/tên/email/mật khẩu/email đã tồn
+  tại/mã giới thiệu sai); server trả `{error, field}` để map đúng ô.
+- Google/Facebook chưa cấu hình OAuth (`google_configured:false`,
+  `facebook_configured:false`): nút làm mờ + nhãn "Sắp có", không bấm được.
+  Cấu hình xong (GOOGLE_CLIENT_ID/SECRET, FACEBOOK_APP_ID/SECRET) nút tự
+  hoạt động như luồng OAuth sẵn có.
+- Quên mật khẩu: form đăng nhập có "Quên mật khẩu?" + "Chưa có tài khoản?
+  Đăng ký". `POST /api/forgot-password` tạo token một lần, hết hạn 45 phút,
+  chỉ lưu hash SHA-256 trong bảng `password_resets`, thông báo trung tính
+  chống dò email, rate limit 5/giờ/IP + tối đa 3 link/giờ/tài khoản.
+  `/dat-lai-mat-khau?token=...` đặt mật khẩu mới ≥8, dùng xong token vô hiệu,
+  thu hồi mọi phiên cũ.
+  - **CHƯA gửi được email thật**: chưa có dịch vụ email nào được cấu hình.
+    Code đã sẵn sàng gửi qua Resend khi đặt 2 biến Worker:
+    `RESEND_API_KEY` (API key Resend) và `EMAIL_FROM`
+    (ví dụ `BookAff <no-reply@ten-mien-cua-ban>`; tên miền gửi cần xác thực
+    SPF/DKIM trong Resend). Đặt biến xong là email chạy, không sửa code.
+    Trước lúc đó, người dùng quên mật khẩu cần liên hệ CSKH Zalo/Facebook.
+    Kiểm tra trạng thái: `GET /api/auth/status` trả
+    `password_reset_email_configured`.
+- Trang `/dieu-khoan` và `/bao-mat` nội dung tiếng Việt đúng thực tế BookAff
+  (hồ sơ cộng đồng chưa xác thực, credit/thanh toán, xác nhận còn bán 2 ngày,
+  feedback 2 chiều, SĐT/Zalo hiển thị theo quyền, quyền xóa tài khoản), chung
+  header/footer/thiết kế, link ở footer + form đăng ký + sitemap. Không ghi
+  pháp nhân/giấy phép/địa chỉ công ty (chưa được cung cấp).
+- Migration: `migration-2026-12-22-auth.sql` (cột `users.shop_url`, bảng
+  `password_resets`).
+- Test: `node --test tests/*.test.mjs` gồm `tests/auth-2026-12-22.test.mjs`.

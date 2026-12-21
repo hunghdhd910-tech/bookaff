@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS users (
   referred_by INTEGER,
   auth_provider TEXT DEFAULT '',
   auth_provider_id TEXT DEFAULT '',
+  shop_url TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -465,3 +466,14 @@ CREATE INDEX IF NOT EXISTS idx_credit_ledger_user ON credit_ledger(user_id, id D
 INSERT OR IGNORE INTO credit_ledger (user_id, delta, balance_after, kind, ref_type, ref_id, note)
 SELECT id, credits, credits, 'opening', 'user', CAST(id AS TEXT), 'Số dư đầu kỳ khi mở ví BookAff'
 FROM users WHERE COALESCE(credits,0) <> 0;
+
+-- Token dat lai mat khau: chi luu hash SHA-256, dung mot lan, het han 45 phut
+CREATE TABLE IF NOT EXISTS password_resets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id, created_at);

@@ -45,6 +45,8 @@ function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', ...extraHeaders } });
 }
 function err(message, status = 400) { return json({ error: message }, status); }
+function errField(field, message, status = 400) { return json({ error: message, field }, status); }
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // Header bao mat cho moi response (checklist giao trinh muc K)
 function withSecurityHeaders(res) {
   const h = new Headers(res.headers);
@@ -145,7 +147,7 @@ function publicUser(u, extra = {}) {
   // Whitelist: khong bao gio lo email/credits/pass_hash/salt cua nguoi khac
   const out = {};
   u = { ...u, niche_raw: u.niche || '', niche: u.niche ? canonCategory(u.niche) : '', niche_secondary: u.niche_secondary ? canonCategory(u.niche_secondary) : '' };
-  for (const k of ['id','role','name','niche','niche_raw','niche_secondary','tiktok','followers','avg_views','gmv','bio','accepts_live','source_url','source_label','created_at','area','verified','stats_self_declared','contact_visibility','default_commission','default_ads','policy_note','profile_updated_at','community_source_url','community_source_label','claimed_community_id']) out[k] = u[k] ?? '';
+  for (const k of ['id','role','name','niche','niche_raw','niche_secondary','tiktok','followers','avg_views','gmv','bio','accepts_live','source_url','source_label','created_at','area','verified','stats_self_declared','contact_visibility','default_commission','default_ads','policy_note','profile_updated_at','community_source_url','community_source_label','claimed_community_id','shop_url']) out[k] = u[k] ?? '';
   return { ...out, ...extra };
 }
 function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -189,6 +191,7 @@ const LUCIDE_PATHS = {
     'phone': '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
     'mail': '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
     'eye': '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+    'eye-off': '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
     'lock': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     'lock-open': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
     'clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
@@ -506,6 +509,7 @@ const RATE_LIMITS = {
   unlock: { user: [30, 3600, 900], ip: [60, 3600, 900] },
   upload: { user: [40, 86400, 3600], ip: [80, 86400, 3600] },
   payment_order: { user: [10, 3600, 900], ip: [20, 3600, 900] },
+  password_reset: { ip: [5, 3600, 1800] },
 };
 function clientIp(req) {
   return req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
@@ -688,6 +692,25 @@ async function makeSession(env, userId) {
   const token = randHex(32);
   await env.DB.prepare('INSERT INTO sessions (token, user_id) VALUES (?,?)').bind(token, userId).run();
   return `session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${30 * 24 * 3600}`;
+}
+// Gui email dat lai mat khau qua Resend khi da cau hinh RESEND_API_KEY + EMAIL_FROM.
+// Chua cau hinh thi tra false, khong gia vo da gui (xem README muc Quen mat khau).
+function resetEmailConfigured(env) { return !!(env.RESEND_API_KEY && env.EMAIL_FROM); }
+async function sendResetEmail(env, toEmail, link) {
+  if (!resetEmailConfigured(env)) return false;
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.RESEND_API_KEY },
+      body: JSON.stringify({
+        from: env.EMAIL_FROM, to: [toEmail],
+        subject: 'Đặt lại mật khẩu BookAff',
+        html: '<p>Bạn vừa yêu cầu đặt lại mật khẩu BookAff.</p><p><a href="' + link + '">Bấm vào đây để đặt mật khẩu mới</a> (link dùng một lần, hết hạn sau 45 phút).</p><p>Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>',
+        text: 'Đặt lại mật khẩu BookAff: ' + link + ' (link dùng một lần, hết hạn sau 45 phút). Nếu bạn không yêu cầu, hãy bỏ qua email này.',
+      }),
+    });
+    return r.ok;
+  } catch (e) { return false; }
 }
 
 // ---------- Dang nhap Google / Facebook (OAuth) ----------
@@ -1447,7 +1470,7 @@ async function api(req, env, url) {
       auth: { google_configured: oauthConfig(env, 'google').configured, facebook_configured: oauthConfig(env, 'facebook').configured, linked_providers: linkedProviders } });
   }
   if (path === '/api/auth/status' && method === 'GET') {
-    return json({ google_configured: oauthConfig(env, 'google').configured, facebook_configured: oauthConfig(env, 'facebook').configured });
+    return json({ google_configured: oauthConfig(env, 'google').configured, facebook_configured: oauthConfig(env, 'facebook').configured, password_reset_email_configured: resetEmailConfigured(env) });
   }
   if (path === '/api/my-live-schedule' && method === 'GET') {
     if (!me) return err('Chưa đăng nhập', 401);
@@ -1457,28 +1480,36 @@ async function api(req, env, url) {
   if (path === '/api/register' && method === 'POST') {
     const limited = await rateCheck(env, req, null, 'register');
     if (limited) return limited;
-    const { role, name, email, password } = body;
-    if (!['seller', 'koc'].includes(role)) return err('Vai trò không hợp lệ');
-    if (!name || !email || !password || password.length < 6) return err('Cần tên, email và mật khẩu từ 6 ký tự');
-    const exists = await env.DB.prepare('SELECT id FROM users WHERE email=?').bind(email.toLowerCase()).first();
-    if (exists) return err('Email đã được đăng ký');
+    const { role, password } = body;
+    const name = String(body.name || '').trim().slice(0, 120);
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!['seller', 'koc'].includes(role)) return errField('role', 'Hãy chọn bạn là KOC hay Nhà bán hàng.');
+    if (!name) return errField('name', 'Hãy nhập tên hiển thị của bạn.');
+    if (!EMAIL_RE.test(email)) return errField('email', 'Email chưa đúng định dạng, ví dụ ten@gmail.com.');
+    if (!password || String(password).length < 8) return errField('password', 'Mật khẩu cần ít nhất 8 ký tự.');
+    const refCode = String(body.ref || body.referral_code || '').trim().toUpperCase();
+    if (refCode) {
+      const refOk = await env.DB.prepare("SELECT id FROM users WHERE referral_code=? AND COALESCE(source_label,'')='' AND COALESCE(hidden,0)=0").bind(refCode).first();
+      if (!refOk) return errField('ref', 'Mã giới thiệu không đúng. Hãy kiểm tra lại hoặc để trống.');
+    }
+    const exists = await env.DB.prepare('SELECT id FROM users WHERE email=?').bind(email).first();
+    if (exists) return errField('email', 'Email này đã có tài khoản BookAff. Hãy đăng nhập hoặc dùng email khác.');
     const salt = randHex(16);
     const hash = await hashPassword(password, salt);
     const r = await env.DB.prepare(
       `INSERT INTO users (role,name,email,pass_hash,salt,niche,tiktok,followers,avg_views,gmv,zalo,bio,credits,accepts_live,area)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,10,?,?)`
-    ).bind(role, name, email.toLowerCase(), hash, salt, body.niche || '', body.tiktok || '',
+    ).bind(role, name, email, hash, salt, body.niche || '', body.tiktok || '',
       +body.followers || 0, +body.avg_views || 0, +body.gmv || 0, body.zalo || '', body.bio || '',
       role === 'koc' && body.accepts_live ? 1 : 0, String(body.area || '').slice(0, 80)).run();
     const newId = r.meta.last_row_id;
     await ledgerBonus(env, newId, 10, 'bonus', 'register:' + newId, 'Tặng credit đăng ký mới');
     // Gioi thieu ban be: ca hai nhan credit thuong, chong tu gioi thieu/trung
     let referralApplied = false;
-    const refCode = String(body.ref || body.referral_code || '').trim().toUpperCase();
     if (refCode) {
       try {
         const referrer = await env.DB.prepare("SELECT * FROM users WHERE referral_code=? AND COALESCE(source_label,'')='' AND COALESCE(hidden,0)=0").bind(refCode).first();
-        if (referrer && referrer.id !== newId && String(referrer.email).toLowerCase() !== email.toLowerCase()) {
+        if (referrer && referrer.id !== newId && String(referrer.email).toLowerCase() !== email) {
           await env.DB.batch([
             env.DB.prepare('INSERT INTO referrals (referrer_id,referee_id,code,reward_each) VALUES (?,?,?,?)').bind(referrer.id, newId, refCode, REFERRAL_REWARD),
             env.DB.prepare('UPDATE users SET credits=credits+?, referred_by=? WHERE id=?').bind(REFERRAL_REWARD, referrer.id, newId),
@@ -1501,7 +1532,10 @@ async function api(req, env, url) {
   if (path === '/api/login' && method === 'POST') {
     const limited = await rateCheck(env, req, null, 'login');
     if (limited) return limited;
-    const user = await env.DB.prepare('SELECT * FROM users WHERE email=?').bind((body.email || '').toLowerCase()).first();
+    const loginEmail = String(body.email || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(loginEmail)) return errField('email', 'Email chưa đúng định dạng, ví dụ ten@gmail.com.');
+    if (!body.password) return errField('password', 'Hãy nhập mật khẩu.');
+    const user = await env.DB.prepare('SELECT * FROM users WHERE email=?').bind(loginEmail).first();
     if (!user) return err('Email hoặc mật khẩu không đúng', 401);
     const hash = await hashPassword(body.password || '', user.salt);
     if (hash !== user.pass_hash) return err('Email hoặc mật khẩu không đúng', 401);
@@ -1512,6 +1546,54 @@ async function api(req, env, url) {
     const m = (req.headers.get('cookie') || '').match(/session=([a-f0-9]+)/);
     if (m) await env.DB.prepare('DELETE FROM sessions WHERE token=?').bind(m[1]).run();
     return json({ ok: true }, 200, { 'set-cookie': 'session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0' });
+  }
+  if (path === '/api/forgot-password' && method === 'POST') {
+    const limited = await rateCheck(env, req, null, 'password_reset');
+    if (limited) return limited;
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return errField('email', 'Email chưa đúng định dạng, ví dụ ten@gmail.com.');
+    // Thong bao trung tinh chong do email: luon tra cung mot cau du email co ton tai hay khong.
+    const neutral = { ok: true, message: 'Nếu email tồn tại, link đặt lại đã được gửi. Hãy kiểm tra hộp thư (kể cả mục spam) trong ít phút.' };
+    try {
+      const user = await env.DB.prepare("SELECT * FROM users WHERE email=? AND COALESCE(hidden,0)=0 AND COALESCE(source_label,'')=''").bind(email).first();
+      if (user) {
+        const now = Math.floor(Date.now() / 1000);
+        const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM password_resets WHERE user_id=? AND created_at>?').bind(user.id, now - 3600).first();
+        if (!recent || recent.n < 3) {
+          await env.DB.prepare('UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL').bind(now, user.id).run();
+          const token = randHex(32);
+          await env.DB.prepare('INSERT INTO password_resets (user_id,token_hash,expires_at,created_at) VALUES (?,?,?,?)')
+            .bind(user.id, await sha256Hex(token), now + 45 * 60, now).run();
+          const link = url.origin + '/dat-lai-mat-khau?token=' + token;
+          const sent = await sendResetEmail(env, email, link);
+          await audit(env, user.id, 'password_reset_request', 'user:' + user.id, sent ? 'email_sent' : 'email_not_configured');
+        }
+      }
+    } catch (e) { /* bang chua migrate: van tra trung tinh, khong lo thong tin */ }
+    return json(neutral);
+  }
+  if (path === '/api/reset-password' && method === 'POST') {
+    const limited = await rateCheck(env, req, null, 'password_reset');
+    if (limited) return limited;
+    const token = String(body.token || '').trim();
+    const password = String(body.password || '');
+    if (password.length < 8) return errField('password', 'Mật khẩu mới cần ít nhất 8 ký tự.');
+    if (!/^[a-f0-9]{32,}$/i.test(token)) return err('Link đặt lại không hợp lệ hoặc đã hết hạn. Hãy yêu cầu link mới.');
+    const now = Math.floor(Date.now() / 1000);
+    let row = null;
+    try {
+      row = await env.DB.prepare('SELECT * FROM password_resets WHERE token_hash=? AND used_at IS NULL AND expires_at>?')
+        .bind(await sha256Hex(token), now).first();
+    } catch (e) {}
+    if (!row) return err('Link đặt lại không hợp lệ hoặc đã hết hạn. Hãy yêu cầu link mới.');
+    const salt = randHex(16);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET pass_hash=?, salt=? WHERE id=?').bind(await hashPassword(password, salt), salt, row.user_id),
+      env.DB.prepare('UPDATE password_resets SET used_at=? WHERE id=?').bind(now, row.id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(row.user_id),
+    ]);
+    await audit(env, row.user_id, 'password_reset_done', 'user:' + row.user_id, '');
+    return json({ ok: true, message: 'Đã đặt mật khẩu mới. Các phiên đăng nhập cũ đã bị đăng xuất, hãy đăng nhập lại.' });
   }
   if (path === '/api/profile' && method === 'PUT') {
     if (!me) return err('Chưa đăng nhập', 401);
@@ -1537,17 +1619,19 @@ async function api(req, env, url) {
       default_commission: clamp(body.default_commission ?? me.default_commission, 0, 100),
       default_ads: clamp(body.default_ads ?? me.default_ads, 0, 100),
       policy_note: str(body.policy_note ?? me.policy_note, 1000),
+      shop_url: str(body.shop_url ?? me.shop_url, 300),
     };
-    const labels = { name: 'Tên hiển thị', niche: 'Ngành chính', niche_secondary: 'Ngành phụ', tiktok: 'TikTok', followers: 'Follower (tự khai)', avg_views: 'View TB (tự khai)', gmv: 'GMV (tự khai)', zalo: 'Zalo', bio: 'Giới thiệu', accepts_live: 'Nhận live', area: 'Khu vực', contact_visibility: 'Hiển thị liên hệ', default_commission: '% hoa hồng mặc định', default_ads: '% ads mặc định', policy_note: 'Chính sách hợp tác' };
+    if (next.shop_url && !safeUrl(next.shop_url)) return errField('shop_url', 'Link shop cần bắt đầu bằng https:// (link TikTok Shop hoặc Shopee của bạn).');
+    const labels = { name: 'Tên hiển thị', niche: 'Ngành chính', niche_secondary: 'Ngành phụ', tiktok: 'TikTok', followers: 'Follower (tự khai)', avg_views: 'View TB (tự khai)', gmv: 'GMV (tự khai)', zalo: 'Zalo', bio: 'Giới thiệu', accepts_live: 'Nhận live', area: 'Khu vực', contact_visibility: 'Hiển thị liên hệ', default_commission: '% hoa hồng mặc định', default_ads: '% ads mặc định', policy_note: 'Chính sách hợp tác', shop_url: 'Link shop' };
     const changes = Object.keys(next).filter(k => String(next[k] ?? '') !== String(me[k] ?? '')).map(k => labels[k]);
     const statsChanged = ['followers','avg_views','gmv'].some(k => String(next[k]) !== String(me[k] ?? ''));
     await env.DB.prepare(
       `UPDATE users SET name=?,niche=?,niche_secondary=?,tiktok=?,followers=?,avg_views=?,gmv=?,zalo=?,bio=?,accepts_live=?,area=?,
-       contact_visibility=?,default_commission=?,default_ads=?,policy_note=?,
+       contact_visibility=?,default_commission=?,default_ads=?,policy_note=?,shop_url=?,
        stats_self_declared=CASE WHEN ? THEN 1 ELSE stats_self_declared END, profile_updated_at=datetime('now') WHERE id=?`
     ).bind(next.name, next.niche, next.niche_secondary, next.tiktok, next.followers, next.avg_views, next.gmv, next.zalo,
       next.bio, next.accepts_live, next.area, next.contact_visibility, next.default_commission, next.default_ads,
-      next.policy_note, statsChanged ? 1 : 0, me.id).run();
+      next.policy_note, next.shop_url, statsChanged ? 1 : 0, me.id).run();
     await logProfile(env, me.id, changes);
     const user = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(me.id).first();
     if (user.role === 'koc') await alertKocMatches(env, user);
@@ -1570,7 +1654,7 @@ async function api(req, env, url) {
   if (path === '/api/account/password' && method === 'POST') {
     if (!me) return err('Chưa đăng nhập', 401);
     const current = String(body.current_password || ''), nextPw = String(body.new_password || '');
-    if (nextPw.length < 6) return err('Mật khẩu mới cần từ 6 ký tự');
+    if (nextPw.length < 8) return errField('new_password', 'Mật khẩu mới cần ít nhất 8 ký tự.');
     let hasOAuth = false;
     try { hasOAuth = !!(await env.DB.prepare('SELECT id FROM auth_identities WHERE user_id=?').bind(me.id).first()); } catch (e) {}
     if (!current && hasOAuth) { /* tai khoan Google/Facebook dat mat khau lan dau */ }
@@ -2886,6 +2970,7 @@ function clientApp() {
     'phone': '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
     'mail': '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
     'eye': '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+    'eye-off': '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
     'lock': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     'lock-open': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
     'clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
@@ -2986,7 +3071,7 @@ function clientApp() {
   async function api(path, opts) {
     const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || 'Có lỗi xảy ra');
+    if (!r.ok) { const e = new Error(data.error || 'Có lỗi xảy ra'); e.field = data.field || ''; e.status = r.status; throw e; }
     return data;
   }
   const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) });
@@ -3558,7 +3643,7 @@ function clientApp() {
     el.innerHTML = `<form class="form" onsubmit="return doApply(event,'${kind}',${id})">
       <label>Lời nhắn <input name="message" placeholder="Giới thiệu ngắn về kênh của bạn"></label>
       <label>Concept dự kiến <input name="concept" placeholder="Video unbox + test thật 45s / live 2h khung 20h..."></label>
-      <label>Báo giá của bạn (đ, để 0 nếu chỉ nhận hoa hồng) <input name="quote_price" type="number" value="0"></label>
+      <label>Báo giá của bạn (đ, để trống nếu chỉ nhận hoa hồng) <input name="quote_price" type="number" min="0" placeholder="Ví dụ: 300000"></label>
       <label>Link video mẫu <input name="sample_link" placeholder="https://www.tiktok.com/@..."></label>
       <button>${icon('rocket')} Gửi ứng tuyển</button></form>`;
   };
@@ -4219,9 +4304,9 @@ function clientApp() {
             <b>Báo cáo hiệu quả tự khai</b>
             <label>Link video TikTok <input name="video_url" required placeholder="https://www.tiktok.com/@.../video/..."></label>
             <label>Tiêu đề video <input name="title"></label>
-            <label>Views <input name="views" type="number" value="0"></label>
-            <label>Số đơn <input name="orders_count" type="number" value="0"></label>
-            <label>GMV (đ) <input name="gmv" type="number" value="0"></label>
+            <label>Views <input name="views" type="number" min="0" placeholder="Ví dụ: 50000"></label>
+            <label>Số đơn <input name="orders_count" type="number" min="0" placeholder="Ví dụ: 120"></label>
+            <label>GMV (đ) <input name="gmv" type="number" min="0" placeholder="Ví dụ: 15000000"></label>
             <label>Quyền dùng nội dung <input name="content_rights" placeholder="Shop được chạy Spark Ads 30 ngày..."></label>
             <label>Ghi chú <input name="note"></label>
             <button>Nộp báo cáo hiệu quả</button>
@@ -4613,48 +4698,320 @@ function clientApp() {
     for (const k of Object.keys(criteria[me.role] || {})) ratings[k] = +fd.get(k);
     post('/api/feedbacks/' + fbId + '/edit', { ratings, comment: fd.get('comment'), want_again: !!fd.get('want_again') })
       .then(() => { toast('Đã sửa feedback kín.'); render(); }).catch(e => toast(e.message)); return false; };
+  // ---------- Dang ky / Dang nhap dang modal (dot 22/12) ----------
   function socialButtonsHtml(role) {
     const refCode = new URLSearchParams(location.search).get('ref') || '';
     const qs = '?role=' + encodeURIComponent(role || '') + (refCode ? '&ref=' + encodeURIComponent(refCode) : '');
-    const note = (!authStatus.google_configured && !authStatus.facebook_configured)
-      ? '<p class="muted">Đăng nhập Google/Facebook sắp mở, quản trị đang cấu hình. Bạn dùng email trước nhé.</p>' : '';
+    const btn = (provider, configured, cls, ico, label) => configured
+      ? `<a class="btn-social ${cls}" href="/auth/${provider}/start${qs}"><span class="social-ico ${provider === 'google' ? 'google-ico' : ''}">${ico}</span> Đăng nhập bằng ${label}</a>`
+      : `<button type="button" class="btn-social ${cls} btn-social-disabled" disabled aria-disabled="true" title="Đăng nhập ${label} sắp mở"><span class="social-ico ${provider === 'google' ? 'google-ico' : ''}">${ico}</span> Đăng nhập bằng ${label} <span class="soon-badge">Sắp có</span></button>`;
     return `<div class="social-auth">
-      <a class="btn-social btn-google" href="/auth/google/start${qs}"><span class="social-ico google-ico">G</span> Đăng nhập bằng Google</a>
-      <a class="btn-social btn-facebook" href="/auth/facebook/start${qs}"><span class="social-ico">f</span> Đăng nhập bằng Facebook</a>
-      ${note}<div class="auth-divider"><span>hoặc bằng email</span></div></div>`;
+      ${btn('google', authStatus.google_configured, 'btn-google', 'G', 'Google')}
+      ${btn('facebook', authStatus.facebook_configured, 'btn-facebook', 'f', 'Facebook')}
+      <div class="auth-divider"><span>hoặc bằng email</span></div></div>`;
   }
-  window.showAuth = (mode, role) => { setTimeout(enhanceInputs, 0);
-    const refCode = new URLSearchParams(location.search).get('ref') || '';
-    $('#main').innerHTML = mode === 'login'
-      ? `<h2>Đăng nhập</h2>${socialButtonsHtml(role)}<form class="form" onsubmit="return doLogin(event)">
-           <label>Email <input name="email" type="email" required></label>
-           <label>Mật khẩu <input name="password" type="password" required></label>
-           <button>${icon('arrow-right')} Đăng nhập</button></form>`
-      : `<h2>Đăng ký</h2>${socialButtonsHtml(role)}<form class="form" onsubmit="return doRegister(event)">
-           <label>Tôi là <select name="role"><option value="seller" ${role === 'seller' ? 'selected' : ''}>${icon('shopping-bag')} Nhà bán hàng</option><option value="koc" ${role === 'koc' ? 'selected' : ''}>${icon('clapperboard')} KOC</option></select></label>
-           <label>Tên hiển thị <input name="name" required></label>
-           <label>Email <input name="email" type="email" required></label>
-           <label>Mật khẩu <input name="password" type="password" required minlength="6"></label>
-           <label>Ngách / ngành hàng <input name="niche" placeholder="Thời trang, mỹ phẩm..."></label>
-           <label>Khu vực <input name="area" placeholder="Hà Nội, TP.HCM, online toàn quốc..."></label>
-           <label>TikTok <input name="tiktok" placeholder="@tenkenh"></label>
-           <label>Follower <input name="followers" type="number" value="0"></label>
-           <label>View trung bình <input name="avg_views" type="number" value="0"></label>
-           <label>GMV 30 ngày (đ) <input name="gmv" type="number" value="0"></label>
-           <label>Zalo (ẩn, chỉ hiện khi mở liên hệ/hợp tác) <input name="zalo"></label>
-           <label>Giới thiệu <input name="bio"></label>
-           <label><input type="checkbox" name="accepts_live"> ${icon('radio')} Tôi là KOC và có nhận livestream (nhận job live)</label>
-           <label>Mã giới thiệu (nếu có — cả hai nhận thêm 5 credit) <input name="ref" value="${esc(refCode)}" placeholder="Ví dụ BA1A2B3"></label>
-           <button>${icon('rocket')} Đăng ký ngay — tặng 10 credit</button></form>`;
+  let authState = { role: '', busy: false, referralApplied: false, referralReward: 0 };
+  window.closeAuth = () => {
+    const root = document.getElementById('modal-root');
+    if (root) root.innerHTML = '';
+    document.body.classList.remove('auth-open');
+    authState.busy = false;
   };
-  window.doLogin = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
-    post('/api/login', f).then(r => { me = r.user; tab = 'dashboard'; render(); }).catch(e => toast(e.message)); return false; };
-  window.doRegister = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); f.accepts_live = !!f.accepts_live;
-    post('/api/register', f).then(r => { me = r.user;
-      if (r.referral_applied) toast('Đăng ký qua link giới thiệu thành công: bạn được thưởng thêm ' + r.referral_reward + ' credit!');
-      if (me.role === 'seller') { tab = 'products'; render().then(() => { showProductForm(); const el = document.getElementById('product-form'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); toast('Đăng ký xong! Đăng sản phẩm đầu tiên ngay tại đây — hiện ngay ở mục Sản phẩm, không chờ admin duyệt.'); }); }
-      else { tab = 'dashboard'; render(); }
-    }).catch(e => toast(e.message)); return false; };
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.querySelector('.auth-modal')) closeAuth();
+  });
+  function authShell(title, sub, body) {
+    return `<div class="modal-back auth-back" onclick="if(event.target===this)closeAuth()"><div class="modal auth-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <button type="button" class="auth-close" aria-label="Đóng" onclick="closeAuth()">${icon('x')}</button>
+      <div class="auth-logo">Book<span>Aff</span></div>
+      <h3>${esc(title)}</h3>${sub ? `<p class="muted auth-sub">${sub}</p>` : ''}${body}</div></div>`;
+  }
+  function pwField(name, label, autocomplete, placeholder) {
+    return `<label>${label}<span class="pw-wrap"><input name="${name}" type="password" autocomplete="${autocomplete}" placeholder="${placeholder || ''}"><button type="button" class="pw-eye" aria-label="Hiện hoặc ẩn mật khẩu" onclick="togglePw(this)">${icon('eye')}</button></span><span class="field-error" data-err="${name}"></span></label>`;
+  }
+  window.togglePw = btn => {
+    const inp = btn.parentElement.querySelector('input');
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    btn.innerHTML = icon(show ? 'eye-off' : 'eye');
+    btn.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+    inp.focus();
+  };
+  function setFieldErr(form, field, msg) {
+    if (!form || !field) return false;
+    const slot = form.querySelector('[data-err="' + field + '"]');
+    const inp = form.querySelector('[name="' + field + '"]');
+    if (slot) { slot.textContent = msg; slot.classList.add('show'); }
+    if (inp && inp.type !== 'hidden') { inp.classList.add('invalid'); inp.focus(); }
+    return !!slot;
+  }
+  function clearFieldErrs(form) {
+    form.querySelectorAll('.field-error').forEach(el => { el.textContent = ''; el.classList.remove('show'); });
+    form.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
+    const g = form.querySelector('.auth-general-error');
+    if (g) { g.textContent = ''; g.classList.remove('show'); }
+  }
+  function authServerError(form, e) {
+    if (e && e.field && setFieldErr(form, e.field, e.message)) return;
+    const g = form.querySelector('.auth-general-error');
+    if (g) { g.textContent = (e && e.message) || 'Có lỗi xảy ra, hãy thử lại.'; g.classList.add('show'); }
+    else toast((e && e.message) || 'Có lỗi xảy ra');
+  }
+  const EMAIL_RE_CLIENT = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  window.selectAuthRole = r => {
+    authState.role = r;
+    document.querySelectorAll('.role-card').forEach(c => {
+      const on = c.dataset.role === r;
+      c.classList.toggle('selected', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const hidden = document.querySelector('#auth-form [name="role"]');
+    if (hidden) hidden.value = r;
+    const slot = document.querySelector('#auth-form [data-err="role"]');
+    if (slot) { slot.textContent = ''; slot.classList.remove('show'); }
+  };
+  window.toggleRefBox = () => {
+    const box = document.getElementById('auth-ref-box');
+    const btn = document.getElementById('auth-ref-toggle');
+    if (box) box.hidden = !box.hidden;
+    if (btn) btn.hidden = true;
+    const inp = document.querySelector('#auth-form [name="ref"]');
+    if (inp && box && !box.hidden) inp.focus();
+  };
+  window.showAuth = (mode, role) => {
+    const root = document.getElementById('modal-root');
+    if (!root) return;
+    if (mode === 'register') authState.role = (role === 'koc' || role === 'seller') ? role : '';
+    const refCode = new URLSearchParams(location.search).get('ref') || '';
+    let body = '';
+    if (mode === 'login') {
+      body = `${socialButtonsHtml(role)}
+        <form class="auth-form" id="auth-form" novalidate onsubmit="return doLogin(event)">
+          <label>Email<input name="email" type="email" autocomplete="email" inputmode="email" placeholder="ten@gmail.com"><span class="field-error" data-err="email"></span></label>
+          ${pwField('password', 'Mật khẩu', 'current-password', 'Mật khẩu của bạn')}
+          <div class="auth-row"><button type="button" class="auth-link" onclick="showAuth('forgot')">Quên mật khẩu?</button></div>
+          <p class="auth-general-error" role="alert"></p>
+          <button class="btn-xl btn-block" id="auth-submit">${icon('log-in')} Đăng nhập</button>
+          <p class="auth-switch">Chưa có tài khoản? <button type="button" class="auth-link" onclick="showAuth('register')">Đăng ký</button></p>
+        </form>`;
+      root.innerHTML = authShell('Đăng nhập', 'Chào mừng bạn quay lại BookAff.', body);
+    } else if (mode === 'forgot') {
+      body = `<form class="auth-form" id="auth-form" novalidate onsubmit="return doForgot(event)">
+          <label>Email đã đăng ký<input name="email" type="email" autocomplete="email" inputmode="email" placeholder="ten@gmail.com"><span class="field-error" data-err="email"></span></label>
+          <p class="auth-general-error" role="alert"></p>
+          <p class="auth-success" id="forgot-done" hidden></p>
+          <button class="btn-xl btn-block" id="auth-submit">${icon('mail')} Gửi link đặt lại mật khẩu</button>
+          <p class="auth-switch"><button type="button" class="auth-link" onclick="showAuth('login')">Quay lại đăng nhập</button></p>
+        </form>`;
+      root.innerHTML = authShell('Quên mật khẩu', 'Nhập email đã đăng ký, BookAff sẽ gửi link đặt lại mật khẩu (dùng một lần, hết hạn sau 45 phút).', body);
+    } else {
+      const roleCard = (r, ico, title, desc) => `<button type="button" class="role-card ${authState.role === r ? 'selected' : ''}" data-role="${r}" aria-pressed="${authState.role === r}" onclick="selectAuthRole('${r}')">${icon(ico)}<b>${title}</b><small>${desc}</small></button>`;
+      body = `${socialButtonsHtml(authState.role)}
+        <form class="auth-form" id="auth-form" novalidate onsubmit="return doRegister(event)">
+          <input type="hidden" name="role" value="${esc(authState.role)}">
+          <div class="role-cards" role="group" aria-label="Chọn vai trò">
+            ${roleCard('koc', 'clapperboard', 'Tôi là KOC', 'Nhận mẫu, review & live bán hàng')}
+            ${roleCard('seller', 'shopping-bag', 'Tôi là Nhà bán hàng', 'Đăng sản phẩm, tuyển KOC')}
+          </div>
+          <span class="field-error" data-err="role"></span>
+          <label>Tên hiển thị<input name="name" autocomplete="name" placeholder="Tên của bạn hoặc tên shop"><span class="field-error" data-err="name"></span></label>
+          <label>Email<input name="email" type="email" autocomplete="email" inputmode="email" placeholder="ten@gmail.com"><span class="field-error" data-err="email"></span></label>
+          ${pwField('password', 'Mật khẩu', 'new-password', 'Ít nhất 8 ký tự')}
+          ${refCode ? '' : '<button type="button" class="auth-link auth-ref-btn" id="auth-ref-toggle" onclick="toggleRefBox()">Có mã giới thiệu?</button>'}
+          <div id="auth-ref-box" ${refCode ? '' : 'hidden'}>
+            <label>Mã giới thiệu (cả hai nhận thêm 5 credit)<input name="ref" value="${esc(refCode)}" placeholder="Ví dụ BA1A2B3"><span class="field-error" data-err="ref"></span></label>
+          </div>
+          <p class="auth-terms">Đăng ký nghĩa là bạn đồng ý với <a href="/dieu-khoan" target="_blank" rel="noopener">Điều khoản sử dụng</a> và <a href="/bao-mat" target="_blank" rel="noopener">Chính sách bảo mật</a> của BookAff.</p>
+          <p class="auth-general-error" role="alert"></p>
+          <button class="btn-xl btn-block" id="auth-submit">${icon('rocket')} Đăng ký ngay — tặng 10 credit</button>
+          <p class="auth-switch">Đã có tài khoản? <button type="button" class="auth-link" onclick="showAuth('login')">Đăng nhập</button></p>
+        </form>`;
+      root.innerHTML = authShell('Đăng ký BookAff', 'Miễn phí. Chọn vai trò rồi tạo tài khoản trong 1 phút.', body);
+    }
+    document.body.classList.add('auth-open');
+    setTimeout(() => {
+      enhanceInputs();
+      const first = root.querySelector('#auth-form input:not([type="hidden"])');
+      if (first && window.innerWidth > 640) first.focus();
+    }, 0);
+  };
+  function setAuthBusy(form, busy, label) {
+    authState.busy = busy;
+    const btn = form.querySelector('#auth-submit');
+    if (btn) { btn.disabled = busy; if (label) btn.innerHTML = label; }
+  }
+  window.doLogin = async ev => {
+    ev.preventDefault();
+    if (authState.busy) return false;
+    const form = ev.target;
+    clearFieldErrs(form);
+    const f = Object.fromEntries(new FormData(form));
+    if (!EMAIL_RE_CLIENT.test(String(f.email || '').trim())) { setFieldErr(form, 'email', 'Email chưa đúng định dạng, ví dụ ten@gmail.com.'); return false; }
+    if (!f.password) { setFieldErr(form, 'password', 'Hãy nhập mật khẩu.'); return false; }
+    setAuthBusy(form, true, 'Đang đăng nhập...');
+    try {
+      const r = await post('/api/login', { email: String(f.email).trim(), password: f.password });
+      me = r.user;
+      rolePref = me.role;
+      try { localStorage.setItem('bookaff_role_pref', me.role); } catch (e) {}
+      closeAuth();
+      tab = 'dashboard';
+      await render();
+      toast('Đăng nhập thành công. Chào ' + me.name + '!');
+    } catch (e) {
+      setAuthBusy(form, false, icon('log-in') + ' Đăng nhập');
+      authServerError(form, e);
+    }
+    return false;
+  };
+  window.doForgot = async ev => {
+    ev.preventDefault();
+    if (authState.busy) return false;
+    const form = ev.target;
+    clearFieldErrs(form);
+    const f = Object.fromEntries(new FormData(form));
+    if (!EMAIL_RE_CLIENT.test(String(f.email || '').trim())) { setFieldErr(form, 'email', 'Email chưa đúng định dạng, ví dụ ten@gmail.com.'); return false; }
+    setAuthBusy(form, true, 'Đang gửi...');
+    try {
+      const r = await post('/api/forgot-password', { email: String(f.email).trim() });
+      const done = document.getElementById('forgot-done');
+      if (done) { done.textContent = r.message || 'Nếu email tồn tại, link đặt lại đã được gửi.'; done.hidden = false; }
+      setAuthBusy(form, false, icon('mail') + ' Gửi lại link');
+    } catch (e) {
+      setAuthBusy(form, false, icon('mail') + ' Gửi link đặt lại mật khẩu');
+      authServerError(form, e);
+    }
+    return false;
+  };
+  window.doRegister = async ev => {
+    ev.preventDefault();
+    if (authState.busy) return false;
+    const form = ev.target;
+    clearFieldErrs(form);
+    const f = Object.fromEntries(new FormData(form));
+    f.role = authState.role || f.role || '';
+    f.name = String(f.name || '').trim();
+    f.email = String(f.email || '').trim();
+    f.ref = String(f.ref || '').trim();
+    if (!f.role) { setFieldErr(form, 'role', 'Hãy chọn bạn là KOC hay Nhà bán hàng trước đã.'); document.querySelector('.role-cards')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return false; }
+    if (!f.name) { setFieldErr(form, 'name', 'Hãy nhập tên hiển thị của bạn.'); return false; }
+    if (!EMAIL_RE_CLIENT.test(f.email)) { setFieldErr(form, 'email', 'Email chưa đúng định dạng, ví dụ ten@gmail.com.'); return false; }
+    if (!f.password || f.password.length < 8) { setFieldErr(form, 'password', 'Mật khẩu cần ít nhất 8 ký tự.'); return false; }
+    setAuthBusy(form, true, 'Đang tạo tài khoản...');
+    try {
+      const r = await post('/api/register', f);
+      me = r.user;
+      authState.referralApplied = !!r.referral_applied;
+      authState.referralReward = r.referral_reward || 0;
+      rolePref = me.role;
+      try { localStorage.setItem('bookaff_role_pref', me.role); } catch (e) {}
+      authState.busy = false;
+      showProfileStep();
+    } catch (e) {
+      setAuthBusy(form, false, icon('rocket') + ' Đăng ký ngay — tặng 10 credit');
+      if (e && e.field === 'ref') { const box = document.getElementById('auth-ref-box'); if (box) box.hidden = false; }
+      authServerError(form, e);
+    }
+    return false;
+  };
+  // Buoc 2 sau dang ky: hoan thien ho so theo vai tro
+  const AUTH_CATEGORIES = ['Mỹ phẩm & Làm đẹp', 'Thời trang', 'Gia dụng', 'Mẹ và bé', 'Thực phẩm', 'Công nghệ', 'Thể thao', 'Phụ kiện', 'Sức khỏe', 'Giải trí & Idol live', 'Khác'];
+  function nicheSelect(label) {
+    return `<label>${label}<select name="niche" data-progress><option value="">Chọn ngành</option>${AUTH_CATEGORIES.map(c => `<option>${esc(c)}</option>`).join('')}</select></label>`;
+  }
+  window.formatThousands = el => {
+    const digits = String(el.value || '').replace(/\D/g, '').slice(0, 15);
+    el.value = digits ? Number(digits).toLocaleString('vi-VN') : '';
+  };
+  const parseNumInput = v => { const n = Number(String(v ?? '').replace(/\D/g, '')); return Number.isFinite(n) ? n : 0; };
+  window.updateProfileProgress = () => {
+    const form = document.getElementById('profile-step-form');
+    if (!form) return;
+    const fields = [...form.querySelectorAll('[data-progress]')];
+    const done = fields.filter(el => String(el.value || '').trim()).length;
+    const pct = fields.length ? Math.round(done / fields.length * 100) : 0;
+    const fill = document.getElementById('profile-progress-fill');
+    const text = document.getElementById('profile-progress-text');
+    if (fill) fill.style.width = pct + '%';
+    if (text) text.textContent = 'Hoàn thiện hồ sơ: ' + pct + '% (' + done + '/' + fields.length + ')';
+  };
+  window.showProfileStep = () => {
+    const root = document.getElementById('modal-root');
+    if (!root || !me) return;
+    const isKoc = me.role === 'koc';
+    const fields = isKoc
+      ? `<label>TikTok @kênh<input name="tiktok" data-progress placeholder="@tenkenh"><span class="field-error" data-err="tiktok"></span></label>
+         <div class="auth-grid2">
+           <label>Follower (tự khai)<input name="followers" data-progress type="number" min="0" inputmode="numeric" placeholder="Ví dụ: 50000"></label>
+           <label>View trung bình (tự khai)<input name="avg_views" data-progress type="number" min="0" inputmode="numeric" placeholder="Ví dụ: 20000"></label>
+         </div>
+         <label>GMV 30 ngày (đ, tự khai)<input name="gmv" data-progress type="text" inputmode="numeric" placeholder="Ví dụ: 72.000.000" oninput="formatThousands(this)"></label>
+         ${nicheSelect('Ngách / ngành chính')}
+         <label>Khu vực<input name="area" data-progress placeholder="Hà Nội, TP.HCM, online toàn quốc..."></label>
+         <label>Zalo<input name="zalo" data-progress type="tel" inputmode="tel" placeholder="Số Zalo của bạn"></label>
+         <label class="check-row"><input type="checkbox" name="accepts_live"> ${icon('radio')} Tôi có nhận livestream (nhận job live)</label>`
+      : `<label>Tên shop<input name="name" data-progress value="${esc(me.name)}" placeholder="Tên shop của bạn"><span class="field-error" data-err="name"></span></label>
+         <label>Link shop TikTok / Shopee<input name="shop_url" data-progress type="url" inputmode="url" placeholder="https://www.tiktok.com/@tenshop"><span class="field-error" data-err="shop_url"></span></label>
+         ${nicheSelect('Ngành hàng')}
+         <label>Khu vực kho<input name="area" data-progress placeholder="Hà Nội, TP.HCM, Bình Dương..."></label>
+         <label>Zalo<input name="zalo" data-progress type="tel" inputmode="tel" placeholder="Số Zalo của shop"></label>
+         <label>Giới thiệu shop<textarea name="bio" data-progress rows="3" placeholder="Sản phẩm chủ lực, chính sách gửi mẫu, hoa hồng..."></textarea></label>`;
+    const body = `<div class="progress-track"><div id="profile-progress-fill"></div></div>
+      <p class="muted" id="profile-progress-text">Hoàn thiện hồ sơ: 0%</p>
+      <form class="auth-form" id="profile-step-form" novalidate oninput="updateProfileProgress()" onsubmit="return doProfileStep(event)">
+        ${fields}
+        <p class="muted">${isKoc ? 'Số liệu follower/view/GMV là số liệu tự khai, sẽ gắn nhãn “Số liệu tự khai” trên hồ sơ. ' : ''}Zalo mặc định ẩn, chỉ hiện khi đối tác mở liên hệ hoặc chốt hợp tác. Đổi được trong Hồ sơ của tôi.</p>
+        <p class="auth-general-error" role="alert"></p>
+        <button class="btn-xl btn-block" id="auth-submit">${icon('save')} Lưu hồ sơ</button>
+        <button type="button" class="ghost btn-block" onclick="finishAuth(false)">Để sau</button>
+      </form>`;
+    root.innerHTML = authShell('Hoàn thiện hồ sơ', isKoc
+      ? 'Hồ sơ đầy đủ giúp nhà bán hàng tin tưởng và mời bạn review/live nhiều hơn. Bỏ qua cũng được.'
+      : 'Hồ sơ shop đầy đủ giúp KOC yên tâm đăng ký review sản phẩm của bạn. Bỏ qua cũng được.', body);
+    document.body.classList.add('auth-open');
+    setTimeout(() => { enhanceInputs(); updateProfileProgress(); }, 0);
+  };
+  window.doProfileStep = async ev => {
+    ev.preventDefault();
+    if (authState.busy) return false;
+    const form = ev.target;
+    clearFieldErrs(form);
+    const f = Object.fromEntries(new FormData(form));
+    const payload = { ...me };
+    for (const k of ['name', 'tiktok', 'niche', 'area', 'zalo', 'bio', 'shop_url']) if (f[k] !== undefined) payload[k] = String(f[k]).trim();
+    for (const k of ['followers', 'avg_views', 'gmv']) if (f[k] !== undefined) payload[k] = parseNumInput(f[k]);
+    payload.accepts_live = !!f.accepts_live;
+    if (payload.shop_url && !/^https?:\/\//i.test(payload.shop_url)) { setFieldErr(form, 'shop_url', 'Link shop cần bắt đầu bằng https:// (link TikTok Shop hoặc Shopee của bạn).'); return false; }
+    setAuthBusy(form, true, 'Đang lưu hồ sơ...');
+    try {
+      const r = await api('/api/profile', { method: 'PUT', body: JSON.stringify(payload) });
+      me = r.user;
+      authState.busy = false;
+      finishAuth(true);
+    } catch (e) {
+      setAuthBusy(form, false, icon('save') + ' Lưu hồ sơ');
+      authServerError(form, e);
+    }
+    return false;
+  };
+  window.finishAuth = async saved => {
+    closeAuth();
+    if (authState.referralApplied) toast('Đăng ký qua link giới thiệu thành công: bạn được thưởng thêm ' + authState.referralReward + ' credit!');
+    authState.referralApplied = false;
+    if (!me) { render(); return; }
+    if (me.role === 'seller') {
+      tab = 'products';
+      await render();
+      showProductForm();
+      const el = document.getElementById('product-form');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      toast(saved ? 'Đã lưu hồ sơ shop! Đăng sản phẩm đầu tiên ngay tại đây — hiện ngay, không chờ admin duyệt.' : 'Đăng ký xong! Đăng sản phẩm đầu tiên ngay tại đây — hiện ngay ở mục Sản phẩm, không chờ admin duyệt.');
+    } else {
+      tab = 'products';
+      await render();
+      toast(saved ? 'Đã lưu hồ sơ KOC! Tìm sản phẩm hoa hồng cao và đăng ký review ngay.' : 'Đăng ký xong! Tìm sản phẩm hoa hồng cao và đăng ký review ngay, hoàn thiện hồ sơ sau cũng được.');
+    }
+  };
   window.showProfile = async () => {
     const prefs = me.notify_prefs || {};
     const prefLabels = { messages: 'Tin nhắn', invites: 'Lời mời / duyệt ứng tuyển', feedback: 'Feedback', alerts: 'Cảnh báo việc/KOC phù hợp', live: 'Nhắc lịch live', referral: 'Giới thiệu bạn bè', unlock: 'Mở liên hệ', system: 'Hệ thống (claim, hoàn credit, báo cáo)' };
@@ -4666,12 +5023,13 @@ function clientApp() {
       <label>Ngành chính <input name="niche" value="${esc(me.niche || '')}" placeholder="Mỹ phẩm, thời trang nam..."></label>
       <label>Ngành phụ <input name="niche_secondary" value="${esc(me.niche_secondary || '')}" placeholder="Gia dụng, mẹ bé... (cách nhau bằng dấu phẩy)"></label>
       <label>Khu vực <input name="area" value="${esc(me.area || '')}" placeholder="Hà Nội, TP.HCM, online toàn quốc..."></label>
+      ${me.role === 'seller' ? `<label>Link shop TikTok / Shopee <input name="shop_url" type="url" value="${esc(me.shop_url || '')}" placeholder="https://www.tiktok.com/@tenshop"></label>` : ''}
       <label>Giới thiệu <textarea name="bio" rows="3" placeholder="Thế mạnh, kinh nghiệm, phong cách review/live...">${esc(me.bio || '')}</textarea></label>
       <h3>2️⃣ Kênh TikTok & số liệu tự khai</h3>
       <label>TikTok (handle hoặc link kênh) <input name="tiktok" value="${esc(me.tiktok || '')}" placeholder="@tenkenh hoặc https://www.tiktok.com/@tenkenh"></label>
-      <label>Follower (tự khai) <input name="followers" type="number" min="0" value="${me.followers || 0}"></label>
-      <label>View trung bình (tự khai) <input name="avg_views" type="number" min="0" value="${me.avg_views || 0}"></label>
-      <label>GMV 30 ngày — đ (tự khai) <input name="gmv" type="number" min="0" value="${me.gmv || 0}"></label>
+      <label>Follower (tự khai) <input name="followers" type="number" min="0" value="${me.followers || ''}" placeholder="Ví dụ: 50000"></label>
+      <label>View trung bình (tự khai) <input name="avg_views" type="number" min="0" value="${me.avg_views || ''}" placeholder="Ví dụ: 20000"></label>
+      <label>GMV 30 ngày — đ (tự khai) <input name="gmv" type="text" inputmode="numeric" value="${me.gmv ? Number(me.gmv).toLocaleString('vi-VN') : ''}" placeholder="Ví dụ: 72.000.000" oninput="formatThousands(this)"></label>
       <p class="muted">Số liệu bạn tự cập nhật sẽ gắn nhãn “Số liệu tự khai” trên hồ sơ. Hiệu quả đã xác nhận chỉ tính từ báo cáo được nhà bán hàng xác nhận.</p>
       ${me.role === 'koc' ? `<label><input type="checkbox" name="accepts_live" ${me.accepts_live ? 'checked' : ''}> ${icon('radio')} Tôi có nhận livestream (nhận job live)</label>
       <p class="muted">Lịch trống nhận live: đánh dấu trong <button type="button" class="ghost btn-sm" onclick="setTab('dashboard')">Khu vực của tôi</button></p>` : ''}
@@ -4682,8 +5040,8 @@ function clientApp() {
         <option value="unlocked" ${me.contact_visibility === 'unlocked' ? 'selected' : ''}>Hiện cho người đã mở liên hệ / đã hợp tác</option>
         <option value="public" ${me.contact_visibility === 'public' ? 'selected' : ''}>Công khai cho mọi người xem hồ sơ</option></select></label>
       ${me.role === 'seller' ? `<h3>4️⃣ Chính sách hợp tác mặc định của shop</h3>
-      <label>% hoa hồng mặc định <input name="default_commission" type="number" min="0" max="100" step="0.1" value="${me.default_commission || 0}"></label>
-      <label>% ads mặc định <input name="default_ads" type="number" min="0" max="100" step="0.1" value="${me.default_ads || 0}"></label>
+      <label>% hoa hồng mặc định <input name="default_commission" type="number" min="0" max="100" step="0.1" value="${me.default_commission || ''}" placeholder="Ví dụ: 15"></label>
+      <label>% ads mặc định <input name="default_ads" type="number" min="0" max="100" step="0.1" value="${me.default_ads || ''}" placeholder="Ví dụ: 5"></label>
       <label>Chính sách hợp tác <textarea name="policy_note" rows="3" placeholder="Gửi mẫu miễn phí, thanh toán hoa hồng qua TikTok Shop, hỗ trợ Spark Ads...">${esc(me.policy_note || '')}</textarea></label>` : ''}
       <button class="btn-xl">${icon('save')} Lưu hồ sơ</button></form>
       <div class="form" style="max-width:none"><h3>${icon('image')} Ảnh đại diện & ảnh bìa</h3>
@@ -4727,7 +5085,7 @@ function clientApp() {
       <form class="form" onsubmit="return doChangePassword(event)"><h3>${icon('lock')} Đổi mật khẩu</h3>
       ${(authStatus.linked_providers || []).length ? '<p class="muted">Tài khoản đăng nhập bằng Google/Facebook: để trống mật khẩu hiện tại nếu bạn chưa từng đặt mật khẩu.</p>' : ''}
       <label>Mật khẩu hiện tại <input name="current_password" type="password" autocomplete="current-password"></label>
-      <label>Mật khẩu mới <input name="new_password" type="password" required minlength="6" autocomplete="new-password"></label>
+      <label>Mật khẩu mới <input name="new_password" type="password" required minlength="8" autocomplete="new-password" placeholder="Ít nhất 8 ký tự"></label>
       <button>Đổi mật khẩu</button></form>
       <form class="form" onsubmit="return doDeleteAccount(event)"><h3>${icon('triangle-alert')} Xóa tài khoản</h3>
       <p class="muted">Tài khoản sẽ bị ẩn khỏi BookAff, sản phẩm/job live đóng, không đăng nhập lại được. Feedback hợp tác thật cũ giữ ẩn danh. Gõ <b>XOA</b> và nhập mật khẩu để xác nhận.</p>
@@ -4891,6 +5249,8 @@ function clientApp() {
       setTimeout(maybeRole, 10000);
     }
     if (params.get('auth') === 'linked') toast('Đã liên kết tài khoản Google/Facebook thành công!');
+    if (!me && params.get('auth') === 'login') showAuth('login');
+    if (!me && params.get('auth') === 'register') showAuth('register', params.get('role') || '');
     if (params.get('pay') === 'ok') toast('Thanh toán thành công! Credit sẽ vào ví ngay khi cổng xác nhận xong.');
     if (params.get('pay') === 'fail') toast('Thanh toán chưa thành công. Vào Ví & Nạp tiền để kiểm tra đơn.');
     if (params.get('post') === '1' && me && me.role === 'seller') {
@@ -5287,7 +5647,8 @@ async function shareRoute(req, env, url) {
 
 async function sitemapRoute(env, url) {
   const origin = url.origin;
-  const urls = [{ loc: origin + '/', priority: '1.0' }];
+  const urls = [{ loc: origin + '/', priority: '1.0' },
+    { loc: origin + '/dieu-khoan', priority: '0.3' }, { loc: origin + '/bao-mat', priority: '0.3' }];
   const users = await env.DB.prepare('SELECT id, created_at FROM users WHERE COALESCE(hidden,0)=0 ORDER BY id LIMIT 1000').all();
   for (const u of users.results) urls.push({ loc: origin + '/u/' + u.id, priority: '0.8' });
   const products = await env.DB.prepare("SELECT id FROM products WHERE status='open' AND created_at >= datetime('now','-30 days') ORDER BY id LIMIT 1000").all();
@@ -5333,6 +5694,187 @@ function swRoute() {
     + "if(e.request.method!=='GET'||u.pathname.startsWith('/api/')||u.pathname.startsWith('/img/'))return;"
     + "e.respondWith(fetch(e.request).then(r=>{const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp));return r;}).catch(()=>caches.match(e.request).then(r=>r||caches.match('/'))))});";
   return new Response(js, { headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/' } });
+}
+
+// ---------- Trang dieu khoan / bao mat / dat lai mat khau ----------
+function legalShell(title, desc, bodyHtml) {
+  return new Response(`<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<title>${escHtml(title)} | BookAff</title><meta name="description" content="${escHtml(desc)}">
+<script>try{var t=localStorage.getItem('bookaff_theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;else if(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark';}catch(e){}</script>
+<style>
+:root{--brand:#FE2C55;--ink:#111318;--muted:#6B7280;--line:#ECEDF0;--bg:#F7F7F9;--card:#FFFFFF}
+*{box-sizing:border-box}body{font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:15px;background:var(--bg);color:var(--ink);margin:0;line-height:1.65}
+header{position:sticky;top:0;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);z-index:10}
+.head{max-width:880px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.logo{font-size:23px;font-weight:800;color:var(--ink);text-decoration:none}.logo span{color:var(--brand)}
+nav{display:flex;gap:16px;flex-wrap:wrap}nav a{color:var(--ink);text-decoration:none;font-weight:600}
+nav a:hover{color:var(--brand)}
+main{max-width:880px;margin:0 auto;padding:28px 16px 12px}
+article{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 24px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04)}
+h1{font-size:26px;margin:0 0 6px}h2{font-size:19px;margin:26px 0 8px}
+p,li{color:#374151}ul{padding-left:20px}.muted{color:var(--muted);font-size:14px}
+a{color:#e11d48;font-weight:600}
+footer{max-width:880px;margin:0 auto;padding:22px 16px 34px;text-align:center;color:var(--muted);font-size:14px}
+.ico{width:18px;height:18px;vertical-align:-3px}
+html[data-theme="dark"]{--ink:#e5e7eb;--bg:#0F1115;--card:#171A21;--line:#2a2e37}
+html[data-theme="dark"] header{background:rgba(15,17,21,.92)}
+html[data-theme="dark"] p,html[data-theme="dark"] li{color:#c7ccd6}
+@media(max-width:640px){article{padding:22px 16px}h1{font-size:23px}}
+</style></head><body>
+<header><div class="head"><a class="logo" href="/">Book<span>Aff</span></a>
+<nav><a href="/?tab=products">Sản phẩm</a><a href="/?tab=koc">KOC</a><a href="/?tab=live">Job Live</a><a href="/?auth=login">Đăng nhập</a><a href="/?auth=register">Đăng ký</a></nav></div></header>
+<main><article>${bodyHtml}</article></main>
+<footer>BookAff — sàn kết nối Nhà bán hàng ↔ KOC TikTok Affiliate · <a href="/dieu-khoan">Điều khoản sử dụng</a> · <a href="/bao-mat">Chính sách bảo mật</a>${supportFooterHtml()}</footer>
+</body></html>`,
+    { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300, stale-while-revalidate=3600', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' } });
+}
+function termsPage() {
+  return legalShell('Điều khoản sử dụng', 'Điều khoản sử dụng BookAff: kết nối nhà bán hàng và KOC TikTok Affiliate, credit, feedback hai chiều.', `
+<h1>Điều khoản sử dụng BookAff</h1>
+<p class="muted">Cập nhật lần cuối: 22/12/2026. Khi đăng ký và sử dụng BookAff, bạn đồng ý với các điều khoản dưới đây.</p>
+<h2>1. BookAff là gì</h2>
+<p>BookAff là nền tảng kết nối <b>nhà bán hàng</b> (shop bán trên TikTok Shop/Shopee) với <b>KOC</b> làm affiliate: nhà bán đăng sản phẩm kèm % hoa hồng, % ads và job livestream; KOC tạo hồ sơ, đăng ký review/nhận live; hai bên trao đổi, chốt hợp tác và đánh giá lẫn nhau sau khi hợp tác thật. BookAff không phải bên mua bán hàng hóa, không giữ tiền hàng và không bảo lãnh doanh số, hoa hồng hay chất lượng sản phẩm.</p>
+<h2>2. Tài khoản và vai trò</h2>
+<ul>
+<li>Bạn đăng ký với vai trò KOC hoặc Nhà bán hàng, dùng email thật của mình và tự bảo mật mật khẩu. Mọi hoạt động từ tài khoản của bạn được coi là do bạn thực hiện.</li>
+<li>Thông tin hồ sơ (kênh TikTok, follower, view, GMV...) do bạn tự khai và chịu trách nhiệm về tính trung thực; BookAff gắn nhãn “Số liệu tự khai” cho các số này.</li>
+<li>Không mạo danh người khác, không tạo tài khoản giả để tự đánh giá, tự ứng tuyển hoặc thao túng điểm feedback.</li>
+</ul>
+<h2>3. Hồ sơ cộng đồng chưa xác thực</h2>
+<p>BookAff hiển thị một số hồ sơ KOC, cơ hội hợp tác và job live sưu tầm từ nguồn công khai (bài đăng nhóm Facebook, kênh TikTok công khai), gắn nhãn rõ “Hồ sơ tham khảo — chưa đăng ký trên BookAff” / “Chưa xác thực” kèm link bài gốc. Những hồ sơ này chưa xác nhận nhận việc qua BookAff. Chủ hồ sơ có thể đăng ký tài khoản và gửi yêu cầu nhận hồ sơ (claim) kèm bằng chứng để tự quản lý. Nếu bạn là chủ hồ sơ và muốn gỡ/sửa thông tin, hãy liên hệ CSKH ở cuối trang.</p>
+<h2>4. Đăng sản phẩm, job live và xác nhận còn hiệu lực</h2>
+<ul>
+<li>Nhà bán chịu trách nhiệm về thông tin sản phẩm/job mình đăng: giá, % hoa hồng, % ads, mẫu miễn phí, điều kiện tuyển và lịch live phải đúng thực tế.</li>
+<li>Cứ 2 ngày, BookAff hỏi nhà bán sản phẩm/job còn bán, còn hàng, còn tuyển không. Nếu nhà bán báo ngừng hoặc không xác nhận trong 24 giờ kể từ lúc hỏi, bài sẽ tự ẩn khỏi danh sách công khai (khôi phục lại được khi xác nhận còn hiệu lực).</li>
+<li>Bài đăng quá 30 ngày tự ẩn khỏi danh sách công khai để tránh thông tin cũ.</li>
+</ul>
+<h2>5. Credit, ví và thanh toán</h2>
+<ul>
+<li>Credit dùng cho các dịch vụ trên BookAff, ví dụ mở thông tin liên hệ đối tác. Đăng ký mới được tặng credit dùng thử theo chương trình tại thời điểm đăng ký.</li>
+<li>Nạp credit qua các phương thức hiển thị trong mục Ví &amp; Nạp tiền (VietQR, MoMo, VNPay, ZaloPay khi đã kích hoạt). Đơn nạp chỉ cộng credit khi thanh toán được xác nhận.</li>
+<li>Credit đã dùng cho dịch vụ đã thực hiện (ví dụ đã mở liên hệ) không hoàn lại, trừ trường hợp lỗi hệ thống được BookAff xác nhận; khi đó BookAff hoàn credit vào ví.</li>
+<li>Tiền hàng, hoa hồng affiliate và cát-xê livestream do nhà bán và KOC tự thỏa thuận, thanh toán trực tiếp qua TikTok Shop hoặc giữa hai bên; BookAff không thu hộ các khoản này.</li>
+</ul>
+<h2>6. Hợp tác và feedback hai chiều</h2>
+<ul>
+<li>Chỉ hai bên của một hợp tác đã chốt trên BookAff mới đánh giá được nhau. Feedback gửi kín và chỉ công khai khi cả hai bên đã gửi, để hạn chế trả đũa.</li>
+<li>Feedback phải dựa trên trải nghiệm hợp tác thật. BookAff có thể ẩn feedback sai sự thật, xúc phạm hoặc vi phạm pháp luật sau khi xem xét báo cáo.</li>
+<li>Trách nhiệm về nội dung video/live, quyền sử dụng hình ảnh, gửi mẫu, giao hàng và thanh toán thuộc về nhà bán và KOC theo thỏa thuận của hai bên và quy định của TikTok/TikTok Shop.</li>
+</ul>
+<h2>7. Nội dung cấm</h2>
+<p>Không đăng nội dung lừa đảo, hàng giả/hàng cấm, cam kết thu nhập sai sự thật, thông tin cá nhân của người khác khi chưa được phép, spam hoặc nội dung vi phạm pháp luật Việt Nam và chính sách TikTok. BookAff có thể ẩn nội dung, khóa tính năng hoặc xóa tài khoản vi phạm mà không cần báo trước trong trường hợp nghiêm trọng.</p>
+<h2>8. Liên hệ và hỗ trợ</h2>
+<p>Cần hỗ trợ, báo cáo nội dung sai hoặc yêu cầu gỡ hồ sơ cộng đồng, bạn nhắn CSKH BookAff qua Zalo/Facebook ở cuối trang này.</p>
+<h2>9. Thay đổi điều khoản</h2>
+<p>BookAff có thể cập nhật điều khoản khi tính năng thay đổi. Bản mới có hiệu lực khi đăng tại trang này; việc tiếp tục sử dụng sau khi cập nhật nghĩa là bạn chấp nhận bản mới.</p>`);
+}
+function privacyPage() {
+  return legalShell('Chính sách bảo mật', 'Chính sách bảo mật BookAff: dữ liệu thu thập, hiển thị SĐT/Zalo theo quyền, quyền xóa tài khoản.', `
+<h1>Chính sách bảo mật BookAff</h1>
+<p class="muted">Cập nhật lần cuối: 22/12/2026.</p>
+<h2>1. Dữ liệu BookAff thu thập</h2>
+<ul>
+<li><b>Tài khoản:</b> tên hiển thị, email, mật khẩu (lưu dạng băm một chiều kèm muối, không lưu mật khẩu gốc), vai trò KOC/Nhà bán hàng.</li>
+<li><b>Hồ sơ:</b> ngành hàng, khu vực, kênh TikTok, link shop, giới thiệu, ảnh đại diện/ảnh bìa bạn tải lên và số liệu tự khai (follower, view trung bình, GMV).</li>
+<li><b>Hoạt động:</b> sản phẩm/job bạn đăng, ứng tuyển, lời mời, tin nhắn trong web, thông báo, feedback hợp tác, lịch sử credit và đơn nạp tiền.</li>
+<li><b>Kỹ thuật:</b> cookie phiên đăng nhập, nhật ký chống spam (địa chỉ IP được băm) và nhật ký kiểm toán cho thao tác nhạy cảm như mở liên hệ, duyệt quản trị.</li>
+</ul>
+<h2>2. Hiển thị số điện thoại / Zalo theo quyền</h2>
+<ul>
+<li>Zalo bạn nhập trong hồ sơ mặc định <b>ẩn</b>: chỉ hiện cho đối tác đã mở liên hệ bằng credit hoặc đã chốt hợp tác với bạn. Bạn đổi mức hiển thị (ẩn / người đã mở liên hệ / công khai) trong Hồ sơ của tôi bất cứ lúc nào.</li>
+<li>Email đăng nhập không hiển thị công khai và không nằm trong dữ liệu hồ sơ công khai.</li>
+<li>Hồ sơ cộng đồng chưa đăng ký: nếu bài gốc công khai có SĐT/Zalo, BookAff chỉ cho nhà bán hàng đã đăng nhập xem để liên hệ tuyển dụng; khách và tài khoản KOC không thấy số. Chủ hồ sơ có thể yêu cầu gỡ qua CSKH.</li>
+</ul>
+<h2>3. Mục đích sử dụng</h2>
+<p>Dữ liệu dùng để vận hành kết nối KOC ↔ nhà bán hàng: hiển thị hồ sơ/sản phẩm/job, gợi ý và cảnh báo việc phù hợp, nhắn tin, thông báo, tính credit, chống spam/gian lận và cải thiện chất lượng nền tảng. BookAff không bán dữ liệu cá nhân của bạn cho bên thứ ba.</p>
+<h2>4. Chia sẻ với bên thứ ba</h2>
+<p>BookAff chỉ chia sẻ dữ liệu ở mức cần thiết với nhà cung cấp hạ tầng (lưu trữ, cơ sở dữ liệu, gửi email) và cổng thanh toán khi bạn nạp credit, hoặc khi pháp luật yêu cầu. Đăng nhập Google/Facebook (khi mở) chỉ nhận tên, email và ảnh đại diện từ nhà cung cấp theo quyền bạn cấp.</p>
+<h2>5. Bảo mật</h2>
+<p>Mật khẩu băm PBKDF2 kèm muối, cookie phiên HttpOnly, kiểm tra quyền ở máy chủ cho mọi thao tác, giới hạn tần suất chống dò mật khẩu/spam, link đặt lại mật khẩu dùng một lần và hết hạn ngắn. Không hệ thống nào an toàn tuyệt đối; hãy dùng mật khẩu riêng cho BookAff và báo ngay cho CSKH nếu nghi ngờ tài khoản bị xâm nhập.</p>
+<h2>6. Quyền của bạn</h2>
+<ul>
+<li>Xem và sửa hồ sơ, đổi mật khẩu, cài đặt thông báo và mức hiển thị Zalo trong tài khoản.</li>
+<li><b>Xóa tài khoản</b> trong Hồ sơ của tôi: hồ sơ bị ẩn khỏi BookAff, sản phẩm/job đóng, không đăng nhập lại được; feedback hợp tác thật cũ được giữ ẩn danh để bảo vệ độ tin cậy của đối tác.</li>
+<li>Yêu cầu gỡ/sửa hồ sơ cộng đồng mang tên bạn, hoặc hỏi về dữ liệu của mình, qua CSKH Zalo/Facebook ở cuối trang.</li>
+</ul>
+<h2>7. Cookie</h2>
+<p>BookAff dùng cookie phiên đăng nhập và lưu lựa chọn giao diện/vai trò trên trình duyệt của bạn. Tắt cookie sẽ khiến bạn không đăng nhập được.</p>
+<h2>8. Liên hệ</h2>
+<p>Mọi câu hỏi về bảo mật, bạn nhắn CSKH BookAff qua Zalo/Facebook ở cuối trang này.</p>`);
+}
+function resetPasswordPage() {
+  return new Response(`<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<title>Đặt lại mật khẩu | BookAff</title>
+<script>try{var t=localStorage.getItem('bookaff_theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;else if(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark';}catch(e){}</script>
+<style>
+:root{--brand:#FE2C55;--ink:#111318;--muted:#6B7280;--line:#ECEDF0;--bg:#F7F7F9;--card:#FFFFFF}
+*{box-sizing:border-box}body{font-family:'Be Vietnam Pro',system-ui,sans-serif;font-size:15px;background:var(--bg);color:var(--ink);margin:0;padding:24px 16px}
+.wrap{max-width:460px;margin:6vh auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:30px 24px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04)}
+.logo{font-size:24px;font-weight:800}.logo span{color:var(--brand)}
+h1{font-size:23px;margin:10px 0 6px}.muted{color:var(--muted)}
+form{display:flex;flex-direction:column;gap:12px;margin-top:16px}
+label{display:flex;flex-direction:column;gap:5px;font-weight:600}
+input{padding:12px 14px;border:1.5px solid #d1d5db;border-radius:12px;font-size:16px;min-height:52px;font-family:inherit;width:100%;background:#fff;color:#111318}
+input.invalid{border-color:#dc2626}
+.pw-wrap{position:relative;display:block}.pw-wrap input{padding-right:54px}
+.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;background:none;cursor:pointer;color:#6B7280;display:flex;align-items:center;justify-content:center}
+.ico{width:18px;height:18px}
+.field-error{display:none;color:#dc2626;font-size:13px;font-weight:600}.field-error.show{display:block}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:60px;border:0;border-radius:12px;background:var(--brand);color:#fff;font-size:17px;font-weight:700;cursor:pointer;font-family:inherit;text-decoration:none}
+.btn:disabled{opacity:.65;cursor:wait}
+.err{display:none;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:12px 14px;font-weight:600}
+.err.show{display:block}
+.ok{display:none;color:#15803d;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:12px 14px;font-weight:600}
+.ok.show{display:block}
+html[data-theme="dark"]{--ink:#e5e7eb;--bg:#0F1115;--card:#171A21;--line:#2a2e37}
+html[data-theme="dark"] input{background:#1d2129;color:#e5e7eb;border-color:#2a2e37}
+</style></head><body>
+<div class="wrap"><div class="logo">Book<span>Aff</span></div>
+<h1>Đặt lại mật khẩu</h1>
+<p class="muted">Nhập mật khẩu mới ít nhất 8 ký tự. Link này dùng một lần; đặt xong, các phiên đăng nhập cũ sẽ bị đăng xuất.</p>
+<form id="reset-form" novalidate>
+<label>Mật khẩu mới<span class="pw-wrap"><input name="password" type="password" autocomplete="new-password" placeholder="Ít nhất 8 ký tự"><button type="button" class="pw-eye" aria-label="Hiện hoặc ẩn mật khẩu" onclick="togglePw(this)">${lucide('eye')}</button></span><span class="field-error" data-err="password"></span></label>
+<label>Nhập lại mật khẩu mới<span class="pw-wrap"><input name="password2" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu mới"><button type="button" class="pw-eye" aria-label="Hiện hoặc ẩn mật khẩu" onclick="togglePw(this)">${lucide('eye')}</button></span><span class="field-error" data-err="password2"></span></label>
+<p class="err" id="reset-err" role="alert"></p>
+<p class="ok" id="reset-ok"></p>
+<button class="btn" id="reset-btn" type="submit">Đặt mật khẩu mới</button>
+<a class="btn" id="login-link" href="/?auth=login" style="display:none;background:#111318">Đăng nhập BookAff</a>
+</form></div>
+<script>
+function togglePw(btn){var inp=btn.parentElement.querySelector('input');var show=inp.type==='password';inp.type=show?'text':'password';btn.setAttribute('aria-label',show?'Ẩn mật khẩu':'Hiện mật khẩu');inp.focus();}
+document.getElementById('reset-form').addEventListener('submit',async function(ev){
+  ev.preventDefault();
+  var form=ev.target,btn=document.getElementById('reset-btn'),errBox=document.getElementById('reset-err'),okBox=document.getElementById('reset-ok');
+  form.querySelectorAll('.field-error').forEach(function(el){el.textContent='';el.classList.remove('show');});
+  form.querySelectorAll('.invalid').forEach(function(el){el.classList.remove('invalid');});
+  errBox.classList.remove('show');okBox.classList.remove('show');
+  var pw=form.password.value,pw2=form.password2.value;
+  function fieldErr(name,msg){var s=form.querySelector('[data-err="'+name+'"]');if(s){s.textContent=msg;s.classList.add('show');}form[name].classList.add('invalid');form[name].focus();}
+  if(pw.length<8){fieldErr('password','Mật khẩu mới cần ít nhất 8 ký tự.');return;}
+  if(pw!==pw2){fieldErr('password2','Hai lần nhập mật khẩu chưa khớp.');return;}
+  var token=new URLSearchParams(location.search).get('token')||'';
+  btn.disabled=true;btn.textContent='Đang đặt mật khẩu...';
+  try{
+    var r=await fetch('/api/reset-password',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:token,password:pw})});
+    var data=await r.json().catch(function(){return{};});
+    if(!r.ok)throw new Error(data.error||'Có lỗi xảy ra, hãy thử lại.');
+    okBox.textContent=data.message||'Đã đặt mật khẩu mới. Hãy đăng nhập lại.';
+    okBox.classList.add('show');
+    btn.style.display='none';
+    document.getElementById('login-link').style.display='flex';
+  }catch(e){
+    errBox.textContent=e.message;errBox.classList.add('show');
+    btn.disabled=false;btn.textContent='Đặt mật khẩu mới';
+  }
+});
+</script></body></html>`,
+    { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' } });
 }
 
 function page(opts = {}) {
@@ -5436,6 +5978,65 @@ main h3{font-size:20px;margin:24px 0 10px}
 .google-ico{background:#fff;color:#4285f4;border:1px solid #e5e7eb}
 .auth-divider{display:flex;align-items:center;gap:12px;color:#6b7280;font-size:14px;margin:4px 0}
 .auth-divider:before,.auth-divider:after{content:'';flex:1;border-top:1.5px solid #e5e7eb}
+/* ===== Dang ky/Dang nhap modal ===== */
+body.auth-open{overflow:hidden}
+.auth-back{align-items:center;z-index:90}
+.auth-modal{max-width:480px;position:relative;padding:28px 24px}
+.auth-modal h3{margin:2px 0 4px}
+.auth-sub{margin:0 0 6px}
+.auth-logo{font-size:24px;font-weight:800;letter-spacing:-.02em}
+.auth-logo span{color:var(--brand,#FE2C55)}
+.auth-close{position:absolute;top:10px;right:10px;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;background:#f3f4f6;color:#374151;box-shadow:none;display:flex;align-items:center;justify-content:center}
+.auth-close:hover{transform:none;background:#e5e7eb}
+.auth-form{display:flex;flex-direction:column;gap:12px;margin-top:14px}
+.auth-form label{display:flex;flex-direction:column;gap:5px;font-size:15px;font-weight:600}
+.auth-form input,.auth-form select,.auth-form textarea{width:100%;box-sizing:border-box}
+.auth-form .check-row{flex-direction:row;align-items:center;gap:10px;min-height:44px}
+.auth-form .check-row input{width:24px;flex:none}
+.role-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.role-card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;background:#fff;color:#111318;border:2px solid #ECEDF0;border-radius:16px;padding:16px;min-height:104px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04)}
+.role-card .ico{width:26px;height:26px;color:var(--brand,#FE2C55)}
+.role-card b{font-size:16px}
+.role-card small{color:#6B7280;font-weight:500;line-height:1.4}
+.role-card:hover{transform:translateY(-2px)}
+.role-card.selected{border-color:var(--brand,#FE2C55);background:#fff1f4;box-shadow:0 0 0 3px rgba(254,44,85,.18)}
+.field-error{display:none;color:#dc2626;font-size:13px;font-weight:600}
+.field-error.show{display:block}
+.auth-form input.invalid{border-color:#dc2626}
+.pw-wrap{position:relative;display:block}
+.pw-wrap input{padding-right:54px}
+.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;min-height:44px;padding:0;background:none;color:#6B7280;box-shadow:none;display:flex;align-items:center;justify-content:center}
+.pw-eye:hover{transform:translateY(-50%)}
+.auth-link{background:none;color:var(--brand,#FE2C55);box-shadow:none;padding:6px 2px;min-height:44px;font-size:15px;font-weight:700}
+.auth-link:hover{transform:none;text-decoration:underline}
+.auth-row{display:flex;justify-content:flex-end;margin-top:-6px}
+.auth-ref-btn{align-self:flex-start}
+.auth-terms{font-size:13.5px;color:#6B7280;line-height:1.55;margin:0}
+.auth-switch{text-align:center;color:#6B7280;margin:0}
+.auth-general-error{display:none;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:12px 14px;font-weight:600;margin:0}
+.auth-general-error.show{display:block}
+.auth-success{color:#15803d;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:12px 14px;font-weight:600;margin:0}
+.btn-social-disabled{opacity:.55;filter:grayscale(.35);cursor:not-allowed;width:100%;font-family:inherit}
+.btn-social-disabled:hover{transform:none}
+.soon-badge{background:#FEF3C7;color:#92400E;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:800}
+.auth-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.progress-track{background:#eef0f3;border-radius:999px;height:12px;overflow:hidden;margin:10px 0 6px}
+#profile-progress-fill{background:var(--brand,#FE2C55);height:100%;width:0;transition:width .25s}
+#auth-submit:disabled{opacity:.65;cursor:wait}
+html[data-theme="dark"] .auth-modal{background:#171A21;color:#e5e7eb}
+html[data-theme="dark"] .role-card{background:#1d2129;color:#e5e7eb;border-color:#2a2e37}
+html[data-theme="dark"] .role-card.selected{background:#2a1420;border-color:var(--brand,#FE2C55)}
+html[data-theme="dark"] .auth-close{background:#232833;color:#e5e7eb}
+html[data-theme="dark"] .auth-general-error{background:#2a1414;border-color:#7f1d1d;color:#fca5a5}
+html[data-theme="dark"] .auth-success{background:#0f2417;border-color:#14532d;color:#86efac}
+html[data-theme="dark"] .progress-track{background:#232833}
+@media (max-width:640px){
+  .auth-back{padding:0;align-items:stretch}
+  .auth-modal{max-width:none;width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding:24px 18px calc(24px + env(safe-area-inset-bottom))}
+  .auth-grid2{grid-template-columns:1fr}
+  .role-card{min-height:96px;padding:14px}
+}
+
 .advanced-box{border:1.5px dashed #d1d5db;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .advanced-box summary{cursor:pointer;font-weight:800;font-size:16px;min-height:44px;display:flex;align-items:center}
 .advanced-box label{display:flex;flex-direction:column;gap:5px;font-size:15px;font-weight:600}
@@ -5963,7 +6564,7 @@ ${SUPPORT_CSS}</style></head><body>
   <div id="main">Đang tải...</div>
   <div id="home-kocs"></div>
 </main>
-<footer>BookAff — sàn kết nối Nhà bán hàng ↔ KOC TikTok Affiliate · feedback kín 2 chiều · Bấm <span class="kbd">/</span> hoặc <span class="kbd">Ctrl</span>+<span class="kbd">K</span> để tìm kiếm nhanh${supportFooterHtml()}</footer>
+<footer>BookAff — sàn kết nối Nhà bán hàng ↔ KOC TikTok Affiliate · feedback kín 2 chiều · <a href="/dieu-khoan">Điều khoản sử dụng</a> · <a href="/bao-mat">Chính sách bảo mật</a> · Bấm <span class="kbd">/</span> hoặc <span class="kbd">Ctrl</span>+<span class="kbd">K</span> để tìm kiếm nhanh${supportFooterHtml()}</footer>
 <nav id="bottom-nav" aria-label="Điều hướng chính">
   <button data-tab="products" onclick="setTab('products')"><span>${lucide('shopping-bag')}</span>Sản phẩm</button>
   <button data-tab="koc" onclick="setTab('koc')"><span>${lucide('users')}</span>KOC</button>
@@ -6094,6 +6695,9 @@ async function handleFetch(req, env) {
       catch (e) { return authPage('Đăng nhập chưa hoàn tất', '<p>Hệ thống đăng nhập đang gặp lỗi. Hãy thử lại hoặc đăng nhập bằng email.</p><a class="btn btn-koc" href="/">Về BookAff</a>', 500); }
     }
     if (url.pathname.startsWith('/pay/')) { const payRes = await handlePayCallback(req, env, url); if (payRes) return payRes; }
+    if (url.pathname === '/dieu-khoan') return termsPage();
+    if (url.pathname === '/bao-mat') return privacyPage();
+    if (url.pathname === '/dat-lai-mat-khau') return resetPasswordPage();
     const og = await ogRoute(env, url).catch(() => null);
     if (og) return og;
     const share = await shareRoute(req, env, url).catch(() => null);

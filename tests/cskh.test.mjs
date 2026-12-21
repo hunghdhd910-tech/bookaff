@@ -35,7 +35,7 @@ test('nut CSKH goc phai duoi, tren tab mobile 64px, tranh nut dang noi (has-fab)
 test('CSKH co o trang chinh, trang chia se /u /p /j, footer va FAQ', () => {
   assert.equal((src.match(/\$\{supportWidgetHtml\(\)\}/g) || []).length, 2);
   assert.equal((src.match(/\$\{SUPPORT_CSS\}/g) || []).length, 2);
-  assert.equal((src.match(/\$\{supportFooterHtml\(\)\}/g) || []).length, 2);
+  assert.equal((src.match(/\$\{supportFooterHtml\(\)\}/g) || []).length, 3); // trang chinh + chia se + dieu khoan/bao mat
   assert.ok(src.includes('<h3>Liên hệ & CSKH</h3>'));
   assert.ok(src.includes('https://zalo.me/0794348386" target="_blank" rel="noopener"><button class="btn-block"'));
   assert.ok(src.includes('https://m.me/61593267052822" target="_blank" rel="noopener"><button class="btn-block"'));

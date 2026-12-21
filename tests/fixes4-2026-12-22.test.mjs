@@ -63,7 +63,7 @@ test('muc 6: khoi KOC co hoat dong live cuoi trang chu', () => {
   assert.ok(src.includes('id="home-kocs"'));
   const mainIdx = src.indexOf('<div id="main">');
   const kocIdx = src.indexOf('<div id="home-kocs">');
-  const footerIdx = src.indexOf('<footer>');
+  const footerIdx = src.indexOf('<footer>', kocIdx); // footer trang chinh sau khoi KOC (trang phap ly co footer rieng o truoc trong file)
   assert.ok(mainIdx > 0 && kocIdx > mainIdx && footerIdx > kocIdx);
   assert.ok(src.includes('el.innerHTML = secProducts + secJobs;'));
 });
