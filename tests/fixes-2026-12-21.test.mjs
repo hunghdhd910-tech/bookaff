@@ -59,5 +59,6 @@ test('first-visit role picker with skip, persisted, change-role button', () => {
   assert.match(src, /Xem trước đã/);
   assert.match(src, /bookaff_role_pref/);
   assert.match(src, /Đổi vai trò/);
-  assert.match(src, /if \(!me && !rolePref\) showRolePicker\(\)/);
+  // 2026-12-22: picker delayed until scroll >600px or 10s (see fixes-2026-12-22)
+  assert.match(src, /setTimeout\(maybeRole, 10000\)/);
 });

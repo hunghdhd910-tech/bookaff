@@ -44,7 +44,9 @@ test('matching score uses only real fields, unknown is neutral', () => {
   assert.ok(hit.score >= 60, JSON.stringify(hit));
   assert.ok(hit.reasons.some(r => r.includes('Cùng ngành')));
   const unknown = __test.matchScore(product, { niche: '', accepts_live: 0, followers: 0, source_label: 'TikTok' });
-  assert.ok(unknown.reasons.some(r => r.includes('Chưa rõ')));
+  // 2026-12-22: unknown fields hidden on UI, reasons only carry real facts
+  assert.ok(!unknown.reasons.some(r => r.includes('Chưa rõ')));
+  assert.ok(hit.reasons.some(r => r.includes('Có hoạt động live (theo kênh)')));
   assert.ok(unknown.score < hit.score);
   const miss = __test.matchScore(product, { niche: 'Công nghệ', accepts_live: 0, followers: 10, source_label: '' });
   assert.ok(miss.score < 35);

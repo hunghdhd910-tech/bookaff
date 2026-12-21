@@ -466,3 +466,27 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
   và admin thấy số đầy đủ + nút gọi/sao chép/Zalo, không trừ credit. File
   Excel chi tiết gửi chủ BookAff có cột SĐT/Zalo riêng (lấy từ
   `research/contact-overrides.local.json`, file này không đưa lên GitHub).
+
+### Đợt sửa 2026-12-22 (bố cục trang chủ + nhãn tham khảo + ẩn trường trống)
+- Nguyên nhân vỡ bố cục 3 khối nổi bật: CSS đợt 8 (`.mini-card`, `.curated-*`,
+  tìm kiếm, toast, dark mode, ví) bị đặt nhầm vào template trang chia sẻ
+  `/u /p /j`, trang chính không có nên thẻ hiện dạng link inline đỏ gạch chân.
+  Đã đưa CSS vào trang chính; lưới thẻ 3 cột máy tính, 2 cột ≤900px (gồm
+  390px), nút "Xem tất cả" kích thước thường.
+- Hồ sơ cộng đồng chưa đăng ký ghi rõ "Hồ sơ tham khảo — chưa đăng ký trên
+  BookAff"; nhãn live trung tính "Có hoạt động live (theo kênh)", chỉ KOC tự
+  đăng ký/claim và tự bật mới hiện "🔴 Nhận live".
+- Ẩn mọi trường "Chưa rõ/Chưa nêu" trên thẻ/danh sách/khối nổi bật/tìm kiếm
+  (dữ liệu gốc và Excel giữ nguyên).
+- Hộp chọn vai trò chỉ hiện khi cuộn >600px hoặc sau 10 giây, 1 lần, không
+  chồng modal; mục Ví & Nạp tiền ẩn khi chưa đăng nhập (API vẫn 401).
+- Thẻ sản phẩm có ảnh thật hoặc avatar chữ cái brand; ngày đăng tương đối;
+  bài quá 30 ngày tự ẩn khỏi danh sách công khai/tìm kiếm/sitemap/trang chủ
+  (admin và chủ bài vẫn thấy; trang chi tiết vẫn mở kèm nhãn "Bài đã quá
+  30 ngày"). Dữ liệu cộng đồng hiện tại đăng 20–21/12/2026 nên chưa bài nào bị ẩn.
+- Nút "Lưu cơ hội" trên thẻ sản phẩm/job live + khối trang chủ (khách bấm
+  được mời đăng ký KOC), xem lại ở "❤️ Cơ hội đã lưu" trong Khu vực của tôi.
+- OG image động `/og/p/<id>.svg`, `/og/j/<id>.svg`, `/og/u/<id>.svg`
+  (1200×630, không chứa SĐT/email) khi không có ảnh thật/avatar.
+- Test: `node --test tests/batch8.test.mjs tests/fixes-2026-12-21.test.mjs
+  tests/fixes-2026-12-22.test.mjs` — 27/27.
