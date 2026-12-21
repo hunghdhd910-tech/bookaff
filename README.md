@@ -621,3 +621,28 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
 - Footer/CSKH: link Messenger dùng icon Lucide message-circle.
 - Test: `node --test tests/*.test.mjs` 56/56 gồm
   `tests/fixes3-2026-12-22.test.mjs`.
+
+## Sửa tiếp 22/12/2026 (đợt 4)
+
+- Không dùng giá trị mặc định cho trường số: thời lượng job live, cát-xê,
+  hoa hồng, follower tối thiểu, giá, % ads, đã bán... bài gốc/form không nêu
+  thì NULL và ẩn trên giao diện (migration
+  `migration-2026-12-22-no-default-numbers.sql`; 30 job cộng đồng bỏ
+  duration_min mặc định 60/0, lịch thật dạng text như "Live 6 tiếng/ngày"
+  trích từ mô tả gốc thành schedule_text). Form đăng sản phẩm/job để trống
+  được các trường số, API ghi NULL, schema bỏ DEFAULT gây hiểu sai.
+- Thu nhập/cát-xê job hiện thành badge nổi bật nền brand (icon banknote)
+  trong chi tiết, thẻ Job Live và thẻ job trang chủ, giữ nguyên văn mức bài
+  gốc nêu (pay_text trích từ mô tả); không nêu thì ẩn badge.
+- Chi tiết sản phẩm ẩn dòng/badge "% ads" khi chưa nêu rõ (chỉ 4/30 cơ hội
+  có % ads thật). Mục Yêu cầu nhãn và giá trị cùng một dòng.
+- Nút hộp chi tiết: nút chính full-width ("Xem bài gốc để liên hệ" với bài
+  cộng đồng, Đăng ký review/Ứng tuyển với bài nhà bán đăng ký), bên dưới
+  hàng Lưu + Chia sẻ chia đôi 50/50, bỏ nút "Quay lại danh sách".
+- Khối "KOC có hoạt động live" chuyển xuống cuối trang chủ, sau danh sách
+  sản phẩm và mọi khối khác, ngay trước footer.
+- OG /p/{id} và /j/{id} render phía server trong HTML thô (og:title,
+  og:description kèm thu nhập/lịch thật của job, og:image, og:url, canonical,
+  twitter card), kiểm chứng bằng curl không chạy JS.
+- Test: `node --test tests/*.test.mjs` 63/63 gồm
+  `tests/fixes4-2026-12-22.test.mjs`.

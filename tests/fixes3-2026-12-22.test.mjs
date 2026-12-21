@@ -23,8 +23,8 @@ test('muc 1: /p /j truc tiep dung chung header/menu + hop chi tiet + OG', () => 
   assert.ok(src.includes("origin + '/og/p/' + id + '.svg'"));
   assert.ok(src.includes("origin + '/og/j/' + id + '.svg'"));
   // modal co Luu + Chia se + Xem bai goc + Yeu cau
-  assert.ok(src.includes("favBtn('product', x.id, x.is_favorite)"));
-  assert.ok(src.includes("favBtn('live_job', x.id, x.is_favorite)"));
+  assert.ok(src.includes("favBtn('product', x.id, x.is_favorite, true)"));
+  assert.ok(src.includes("favBtn('live_job', x.id, x.is_favorite, true)"));
   assert.ok(src.includes('Xem bài gốc để liên hệ'));
   assert.ok(src.includes("icon('clipboard-list') + ' Yêu cầu</b>"));
   // header/menu/tab duoi/CSKH trong page dung chung
@@ -63,7 +63,7 @@ test('muc 3: header icon Tin nhan/Thong bao + badge, chi khi dang nhap', () => {
 
 test('muc 4: khoi KOC live o chu cai cho ho so chua dang ky, xuong duoi san pham', () => {
   assert.ok(src.includes("avatarHtml(u.source_label ? '' : u.avatar_url, u.name, u.niche, 64)"));
-  assert.ok(src.includes('el.innerHTML = secProducts + secJobs + secKocs;'));
+  assert.ok(src.includes('el.innerHTML = secProducts + secJobs;')); assert.ok(src.includes('id="home-kocs"'));
   assert.ok(src.includes('Hồ sơ tham khảo — chưa đăng ký trên BookAff'));
 });
 
