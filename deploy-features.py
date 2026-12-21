@@ -34,7 +34,7 @@ def cf_execute(code: str):
 
 
 def migrate():
-    mig = (HERE / "migration-2026-12-21-features6.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features7.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features8.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features9.sql").read_text()
+    mig = (HERE / "migration-2026-12-21-features6.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features7.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features8.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features9.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features10.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features11.sql").read_text()
     lines = [l for l in mig.splitlines() if not l.strip().startswith("--")]
     stmts = [s.strip() for s in "\n".join(lines).split(";\n") if s.strip()]
     code = f"""
@@ -112,16 +112,26 @@ def smoke():
         ("/", "Nhân bản"),
         ("/api/auth/status", "google_configured"),
         ("/", "bottom-nav"),
+        ("/", "top:auto;height:64px"),
+        ("/api/me", "Tết"),
+        ("/api/products?category=Th%E1%BB%9Di%20trang", "Thời trang"),
         ("/", "Xem thêm"),
         ("/", "skeleton"),
         ("/", "viewport-fit=cover"),
         ("/manifest.webmanifest", "BookAff"),
-        ("/sw.js", "bookaff-v6-mobile"),
+        ("/sw.js", "bookaff-v7-batch8"),
         ("/robots.txt", "Sitemap:"),
         ("/sitemap.xml", "/u/"),
         ("/api/users?role=koc&sort=performance", '"users"'),
         ("/api/live-jobs?sort=upcoming", '"jobs"'),
         ("/api/products?sort=commission", '"products"'),
+        ("/", "Ví & Nạp tiền"),
+        ("/", "VietQR"),
+        ("/", "global-search"),
+        ("/", "home-curated"),
+        ("/", "data-theme"),
+        ("/api/home", "top_products"),
+        ("/api/search?q=my", '"kocs"'),
     ]:
         status, text = get(path)
         print(path, status, "OK" if needle in text else f"MISSING {needle!r}")

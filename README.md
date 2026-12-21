@@ -378,3 +378,91 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
 - Rate limit backend theo IP+tài khoản: đăng ký, đăng nhập, đăng tin, nhắn tin, ứng tuyển, mời, mở liên hệ, upload. Audit log `audit_logs` cho mở liên hệ/hoàn credit trùng, nạp credit test, kích hoạt admin, thao tác admin. Lỗi 500 trả thông báo chung, không lộ SQL/stack.
 - OAuth Google/Facebook: state chống CSRF, kiểm tra token với provider, Google bắt buộc email đã xác minh, không tự nâng admin theo email.
 - Còn thiếu/chưa làm: Argon2/bcrypt (Workers không có sẵn, đang PBKDF2-SHA256 100k vòng + salt), nén/resize ảnh phía server và xóa EXIF WebP/GIF, Turnstile khi bị bot, backup D1 định kỳ + restore thử, staging riêng, CSP bỏ unsafe-inline (cần tách JS/CSS thành file riêng), 2FA cho admin.
+
+## Đợt 8 (21/12/2026 tối): khám phá + giao diện + Ví & thanh toán
+
+### Khám phá & giao diện
+- **Tìm kiếm toàn cục** trong hero: gõ là gợi ý trực tiếp theo nhóm KOC / sản
+  phẩm / job live (`/api/search`), phím ↑↓ + Enter, Esc để đóng, Ctrl+K hoặc
+  `/` để nhảy tới ô tìm. Chỉ trả trường công khai, không lộ liên hệ.
+- **Trang chủ chọn lọc** (`/api/home`, dữ liệu thật): Sản phẩm hoa hồng cao,
+  Job live sắp diễn ra (chưa có giờ live thì hiện job mới nhất + ghi "Giờ
+  live: Chưa rõ", không bịa giờ), KOC nhận live — nút "Xem tất cả" to, mở
+  đúng danh sách đã lọc sẵn.
+- **Máy tính hoa hồng** trên thẻ/xem nhanh sản phẩm: nhập giá bán + số đơn
+  dự kiến → ước tính hoa hồng/đơn và tổng (ghi rõ là ước tính; giá hoặc %
+  hoa hồng Chưa rõ thì báo chưa ước tính được).
+- **Thêm vào lịch (.ics)** cho job live có giờ cụ thể; **KOC phù hợp** trên
+  từng sản phẩm (gợi ý theo ngành/nhận live/follower đã biết, Chưa rõ tính
+  trung lập, ghi rõ lý do, không trình bày điểm số như cam kết).
+- **Dark mode** nút Sáng/Tối ở header, nhớ lựa chọn, lần đầu theo hệ điều
+  hành; **toast** thay alert; thanh lọc dính khi cuộn; tôn trọng
+  `prefers-reduced-motion`; skeleton + empty state giữ nguyên/nâng cấp.
+
+### Ví & Nạp tiền — 4 phương thức (VietQR ưu tiên)
+- Thứ tự hiển thị: **VietQR (mặc định, nổi bật nhất) → MoMo → VNPay →
+  ZaloPay**. Chọn gói → chọn phương thức → tạo đơn có mã riêng, hết hạn
+  (VietQR 24h, cổng tự động 30 phút), đếm ngược trên đơn VietQR.
+- **Gói nạp mặc định** (admin sửa được trong Quản trị → Cấu hình thanh toán):
+  50k=50 credit, 100k=105 (+5), 200k=220 (+10), 500k=575 (+15),
+  1.000k=1.200 (+20). Dịch vụ trả credit: mở liên hệ 2 credit/lượt (giá
+  phía server). Đăng ký tặng 10, giới thiệu +5 mỗi bên. Nạp test miễn phí
+  đã đóng (endpoint cũ trả 410).
+- **VietQR**: QR chuẩn VietQR/Napas (img.vietqr.io) điền sẵn số tiền + nội
+  dung `BOOKAFF <mã đơn>`, nút sao chép số tài khoản/số tiền/nội dung.
+  Tài khoản nhận cấu hình trong Quản trị (BIN + số TK + chủ TK) hoặc biến
+  môi trường `VIETQR_BANK_BIN/VIETQR_ACCOUNT_NUMBER/VIETQR_ACCOUNT_NAME/
+  VIETQR_BANK_NAME`. Chưa cấu hình: hiện "Đang chờ cấu hình tài khoản nhận",
+  không hiện thông tin bịa. User bấm "Tôi đã chuyển khoản" → admin duyệt
+  trong Quản trị → cộng credit đúng 1 lần + thông báo.
+- **MoMo** (captureWallet, HMAC-SHA256), **VNPay** (redirect + IPN,
+  HMAC-SHA512, amount×100), **ZaloPay** (create order + callback, Key1 ký
+  request/Key2 verify callback, HMAC-SHA256): tích hợp thật theo docs từng
+  cổng, bật độc lập bằng biến môi trường Cloudflare; chưa có credentials thì
+  nút hiện "Sắp mở" disabled, không giả lập thành công, secret không ra
+  frontend/log. Callback/IPN/return kiểm tra chữ ký + đối chiếu số tiền với
+  đơn phía server; sai chữ ký/sai tiền bị từ chối + audit log. Truy vấn
+  trạng thái: MoMo/ZaloPay có nút "Kiểm tra trạng thái" (query API).
+- **Sổ giao dịch (ledger)** `credit_ledger`: mọi cộng/trừ (nạp, mở liên hệ,
+  hoàn, tặng, giới thiệu, số dư đầu kỳ) đều ghi sổ, UNIQUE(kind,ref) +
+  batch nguyên tử nên callback gọi lặp/duyệt 2 lần chỉ cộng 1 lần. Lịch sử
+  giao dịch + đơn nạp hiện trong Ví. Rate limit tạo đơn 10/giờ/tài khoản.
+- Hoàn credit vào ví khi dịch vụ lỗi/liên hệ sai (xét kèm minh chứng);
+  credit không quy đổi tiền mặt, chính sách hoàn tiền mặt chờ chủ BookAff
+  chốt và công bố riêng.
+
+### Quang cần chuẩn bị để nhận tiền thật
+1. **VietQR (dùng được ngay sau khi cấu hình)**: tài khoản ngân hàng nhận
+   tiền → vào Quản trị → Cấu hình thanh toán, nhập BIN + số TK + chủ TK.
+   (Cần kích hoạt admin trước nếu chưa.)
+2. **MoMo**: đăng ký MoMo Business/Merchant (business.momo.vn) lấy
+   Partner Code + Access Key + Secret Key → đặt biến môi trường Cloudflare
+   `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY`
+   (`MOMO_ENV=sandbox` khi test).
+3. **VNPay**: đăng ký merchant VNPay lấy TmnCode + HashSecret →
+   `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` (`VNPAY_ENV=sandbox` khi test).
+   IPN URL khai với VNPay: `https://bookaff.bookaff.workers.dev/pay/ipn/vnpay`.
+4. **ZaloPay**: đăng ký merchant ZaloPay lấy App ID + Key1 + Key2 →
+   `ZALOPAY_APP_ID`, `ZALOPAY_KEY1`, `ZALOPAY_KEY2`
+   (`ZALOPAY_ENV=sandbox` khi test). Callback URL:
+   `https://bookaff.bookaff.workers.dev/pay/ipn/zalopay`.
+   MoMo IPN tự gửi kèm khi tạo giao dịch (`/pay/ipn/momo`).
+   Đăng ký merchant thường cần giấy phép kinh doanh/hộ kinh doanh + CCCD
+   người đại diện + tài khoản ngân hàng. Credentials chỉ nhập qua biến môi
+   trường/kênh bảo mật, không gửi trong chat.
+
+### Test đợt 8
+- `node --test tests/batch8.test.mjs` (11 test): máy tính hoa hồng, .ics,
+  nhóm kết quả tìm kiếm, điểm gợi ý KOC, vector ký VNPay/MoMo/ZaloPay theo
+  docs, cộng credit đúng 1 lần + từ chối không cộng (SQLite mock D1),
+  dark mode/ví/VietQR có mặt, không còn `alert()`.
+- Chưa test được giao dịch tiền thật qua MoMo/VNPay/ZaloPay vì chưa có
+  merchant credentials; VietQR cần tài khoản nhận thật để quét thử.
+
+- **SĐT/Zalo của hồ sơ cộng đồng**: nếu KOC tự ghi SĐT/Zalo trong bài gốc,
+  số được lưu nội bộ với `contact_visibility='seller'`: khách chưa đăng
+  nhập và tài khoản KOC chỉ thấy "Có SĐT/Zalo — đăng nhập nhà bán hàng để
+  xem" (số không nằm trong HTML/API công khai), nhà bán hàng đã đăng nhập
+  và admin thấy số đầy đủ + nút gọi/sao chép/Zalo, không trừ credit. File
+  Excel chi tiết gửi chủ BookAff có cột SĐT/Zalo riêng (lấy từ
+  `research/contact-overrides.local.json`, file này không đưa lên GitHub).
