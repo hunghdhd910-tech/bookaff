@@ -34,7 +34,7 @@ def cf_execute(code: str):
 
 
 def migrate():
-    mig = (HERE / "migration-2026-12-21-features5.sql").read_text()
+    mig = (HERE / "migration-2026-12-21-features6.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features7.sql").read_text()
     lines = [l for l in mig.splitlines() if not l.strip().startswith("--")]
     stmts = [s.strip() for s in "\n".join(lines).split(";\n") if s.strip()]
     code = f"""
@@ -70,6 +70,7 @@ async () => {{
       {{ type: 'd1', name: 'DB', id: '{DB_ID}' }},
       {{ type: 'r2_bucket', name: 'IMAGES', bucket_name: 'bookaff-images' }},
     ],
+    keep_bindings: ['secret_text', 'plain_text'],
   }};
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify(metadata)], {{ type: 'application/json' }}));
@@ -98,6 +99,18 @@ def smoke():
         ("/", "quickView"),
         ("/", "Tôi là KOC"),
         ("/", "Đăng tin nhanh"),
+        ("/", "Xem trước như người ngoài"),
+        ("/", "Lịch sử cập nhật hồ sơ"),
+        ("/", "So sánh KOC"),
+        ("/", "Lưu tìm kiếm"),
+        ("/", "Phản hồi công khai"),
+        ("/", "Số liệu tự khai"),
+        ("/", "Đăng nhập bằng Google"),
+        ("/", "Đăng nhập bằng Facebook"),
+        ("/", "không chờ admin duyệt"),
+        ("/", "Xem trước thẻ sản phẩm"),
+        ("/", "Nhân bản"),
+        ("/api/auth/status", "google_configured"),
         ("/manifest.webmanifest", "BookAff"),
         ("/sw.js", "bookaff-v4"),
         ("/robots.txt", "Sitemap:"),
@@ -112,8 +125,8 @@ def smoke():
     status, text = get("/api/stats")
     stats = json.loads(text)["stats"]
     print("stats", stats)
-    assert stats["koc"] >= 62 and stats["live_jobs"] >= 30 and stats["products"] >= 30, stats
-    print("Smoke test passed. Du lieu that con nguyen (KOC>=62, job live>=30, san pham/co hoi>=30).")
+    assert stats["koc"] >= 162 and stats["live_jobs"] >= 30 and stats["products"] >= 30, stats
+    print("Smoke test passed. Du lieu that con nguyen (KOC>=162, job live>=30, san pham/co hoi>=30).")
 
 
 if __name__ == "__main__":

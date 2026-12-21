@@ -219,3 +219,110 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
 - Thẻ nội dung bo góc 18px, bóng + hover nhấc nhẹ, trạng thái trống có biểu
   tượng và nút hành động lớn, form input cao 48px chữ 16px, trang chia sẻ
   `/u /p /j` nút CTA chính cao 58px. Service worker cache `bookaff-v5-ui`.
+
+## Đợt 6 — 2026-12-21 (KOC tự update profile + feedback nâng cấp)
+
+- **Hồ sơ của tôi nhiều mục rõ ràng** (nút chính to theo hệ button): 1) Thông
+  tin cơ bản — tên hiển thị, ngành chính/phụ, khu vực, giới thiệu; 2) Kênh
+  TikTok (handle hoặc dán link kênh, tự chuẩn hóa) + follower/view/GMV **tự
+  khai** (gắn nhãn "Số liệu tự khai" trên hồ sơ/landing), nhận live + lịch
+  trống; 3) Liên hệ & hiển thị — Zalo với 3 mức: ẩn (chỉ hiện khi mở liên
+  hệ/chốt hợp tác), hiện cho người đã mở liên hệ/đã hợp tác, công khai;
+  4) Shop: % hoa hồng/% ads mặc định + chính sách hợp tác (form đăng sản phẩm
+  tự điền mặc định); ảnh đại diện/logo + ảnh bìa upload (hiển thị cắt tròn/
+  bìa), gói dịch vụ, thư viện video; **xem trước như người ngoài thấy**,
+  thanh hoàn thiện hồ sơ, **lịch sử cập nhật** (mục nào đã sửa, khi nào).
+  Hồ sơ cộng đồng claim được duyệt thì gộp cả avatar/bìa/khu vực và sửa được
+  hồ sơ của mình.
+- **Tài khoản**: đổi mật khẩu (đăng xuất các phiên cũ), cài đặt thông báo
+  theo loại (tin nhắn, lời mời, feedback, cảnh báo, nhắc live, giới thiệu,
+  mở liên hệ, hệ thống), xóa tài khoản (gõ XOA + mật khẩu, ẩn hồ sơ, đóng
+  sản phẩm/job, feedback cũ giữ ẩn danh; admin không tự xóa).
+- **Feedback nâng cấp**: lọc theo vai đánh giá/mức sao, sắp xếp mới nhất/
+  hữu ích/sao cao-thấp, thống kê chi tiết theo từng tiêu chí + phân bổ sao,
+  **phản hồi công khai** của người được đánh giá, nút **Hữu ích**, **sửa
+  feedback kín trong 24 giờ trước khi phía kia gửi**, nhắc feedback qua
+  thông báo khi hợp tác hoàn thành (tôn trọng cài đặt thông báo), admin
+  ẩn/khôi phục feedback, nhãn "Đã hợp tác thật" — vẫn chỉ feedback được sau
+  hợp tác thật và kín 2 chiều như cũ.
+- **Bổ sung**: lưu tìm kiếm (tối đa 30, mở lại trong Khu vực của tôi), so
+  sánh tối đa 3 KOC (bảng đối chiếu ngành/khu vực/follower/view/GMV/nhận
+  live/đánh giá/gói), trang hồ sơ `/u/<id>` có **mã QR** + nút **In / lưu
+  PDF**.
+- Migration `migration-2026-12-21-features6.sql` chỉ thêm cột/bảng
+  (`profile_history`, `feedback_helpful`, `saved_searches`, cột hồ sơ/feedback
+  mới), không đụng dữ liệu thật. API mới: `GET /api/profile/preview`,
+  `GET /api/profile/history`, `POST /api/account/password`,
+  `POST /api/account/notification-prefs`, `POST /api/account/delete`,
+  `GET|POST /api/saved-searches`, `POST /api/feedbacks/:id/reply|helpful|edit`,
+  `POST /api/admin/feedbacks/:id/hide|restore`; `GET /api/feedbacks` thêm
+  `from_role`, `stars`, `sort` và thống kê tiêu chí.
+
+## Đợt 7 — 2026-12-21 (Đăng nhập Google/Facebook + nhà bán tự đăng sản phẩm)
+
+### Đăng nhập bằng Google / Facebook
+
+- Form đăng nhập/đăng ký có 2 nút to **Đăng nhập bằng Google** và
+  **Đăng nhập bằng Facebook** cho cả KOC và nhà bán hàng.
+- Người mới đăng nhập Google/Facebook lần đầu sẽ thấy màn hình chọn vai trò
+  nút to: **Tôi là KOC** hoặc **Tôi là nhà bán hàng**. Nhà bán hàng được đưa
+  thẳng tới form đăng sản phẩm. Avatar lấy từ Google/Facebook và lưu vào R2
+  nếu tải được.
+- Email đã có tài khoản BookAff thì tự liên kết vào đúng tài khoản đó,
+  không tạo trùng. Đang đăng nhập vẫn liên kết thêm Google/Facebook được
+  trong **Hồ sơ của tôi → Đăng nhập bằng Google / Facebook**.
+- Callback kiểm tra `state` chống CSRF; Google kiểm tra token + email đã
+  xác minh, Facebook kiểm tra token thuộc đúng app. Bảng `auth_identities`
+  lưu provider/provider_id (một tài khoản liên kết được cả Google lẫn
+  Facebook), cột `users.auth_provider/auth_provider_id` lưu nhà cung cấp
+  gần nhất. Email người khác không hiển thị công khai.
+- Chưa cấu hình credential thì nút vẫn hiện, bấm vào báo rõ
+  "Đăng nhập Google/Facebook sắp mở, quản trị đang cấu hình" và hướng về
+  đăng nhập email. Có cấu hình là chạy ngay, không cần sửa code.
+  `GET /api/auth/status` cho biết Google/Facebook đã cấu hình chưa.
+
+### Quang cần làm để bật đăng nhập thật (1 lần)
+
+1. **Google**: vào https://console.cloud.google.com/apis/credentials
+   (tạo project nếu chưa có) → **Create Credentials → OAuth client ID** →
+   Application type **Web application** → Authorized redirect URIs điền đúng:
+   `https://bookaff.bookaff.workers.dev/auth/google/callback`
+   (nếu cần cấu hình OAuth consent screen: chọn External, điền tên app
+   BookAff + email hỗ trợ, scope mặc định email/profile là đủ).
+   Lấy **Client ID** và **Client Secret**.
+2. **Facebook**: vào https://developers.facebook.com/apps → **Create App**
+   (loại Consumer) → thêm sản phẩm **Facebook Login** → Settings của
+   Facebook Login điền Valid OAuth Redirect URIs đúng:
+   `https://bookaff.bookaff.workers.dev/auth/facebook/callback`
+   Lấy **App ID** và **App Secret** trong App settings → Basic.
+   Khi app còn ở chế độ Development, chỉ tài khoản có vai trò trong app
+   đăng nhập được; muốn mọi người dùng thì chuyển app sang **Live**
+   (Facebook có thể yêu cầu xét duyệt quyền email/public_profile).
+3. **Đưa credential cho Muse qua kênh bảo mật** (không gửi secret vào
+   chat thường): dùng trang nhập credential bảo mật của Muse, hoặc tự đặt
+   biến môi trường/secret cho Worker `bookaff` trong Cloudflare Dashboard
+   (Workers & Pages → bookaff → Settings → Variables and Secrets) với đúng
+   4 tên: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_ID`,
+   `FACEBOOK_APP_SECRET` (2 secret nên đặt dạng Secret). Script deploy giữ
+   nguyên secret/plain_text bindings đã đặt (`keep_bindings`), deploy lại
+   không làm mất cấu hình.
+
+### Nhà bán hàng tự đăng sản phẩm (không chờ admin duyệt)
+
+- Đăng ký nhà bán hàng xong (email hoặc Google/Facebook) là vào thẳng form
+  đăng sản phẩm. Nút **➕ Đăng sản phẩm** to nổi bật ở header, hero trang
+  chủ, thẻ tác vụ nhanh, nút nổi "Đăng tin nhanh", đầu mục Sản phẩm và
+  Khu vực của tôi.
+- Form ngắn gọn: phần chính chỉ tên sản phẩm, ảnh, ngành, giá, % hoa hồng,
+  % ads (tự điền mặc định của shop) + **xem trước thẻ sản phẩm** trực tiếp;
+  phần nâng cao mở rộng gồm mùa bán, mẫu miễn phí, Spark Ads, số KOC cần,
+  follower tối thiểu, lượt đã bán, link TikTok Shop, hạn đăng ký, yêu cầu,
+  thông điệp chính, lưu ý nội dung, quyền dùng nội dung, mô tả.
+- Đăng xong sản phẩm **hiện ngay ở mục Sản phẩm, không chờ admin duyệt**.
+  Trong Khu vực của tôi, nhà bán tự **sửa** (`PUT /api/products/:id`),
+  **nhân bản** (`POST /api/products/:id/duplicate`), **đóng/mở lại** đăng
+  ký; ảnh sản phẩm upload R2 như cũ. Cơ hội cộng đồng không sửa/nhân bản
+  được, shop khác không sửa được sản phẩm không phải của mình.
+- Migration `migration-2026-12-21-features7.sql` chỉ thêm cột/bảng
+  (`auth_identities`, `oauth_pending`, cột auth trên users), không đụng
+  dữ liệu thật. Đợt deploy này gồm luôn đợt 6 (tự sửa profile + feedback).

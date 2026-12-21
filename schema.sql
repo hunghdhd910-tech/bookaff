@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS users (
   claimed_community_id INTEGER,
   referral_code TEXT DEFAULT '',
   referred_by INTEGER,
+  auth_provider TEXT DEFAULT '',
+  auth_provider_id TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -349,3 +351,59 @@ CREATE INDEX IF NOT EXISTS idx_alerts_kind_active ON match_alerts(kind, active);
 CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id);
 CREATE INDEX IF NOT EXISTS idx_availability_user_date ON availability_slots(user_id, date);
 CREATE INDEX IF NOT EXISTS idx_availability_date ON availability_slots(date);
+
+-- Dot 6 (2026-12-21): tu update profile toan dien + feedback nang cap.
+-- (users.niche_secondary/stats_self_declared/contact_visibility/default_commission/default_ads/
+--  policy_note/notify_prefs/profile_updated_at va feedbacks.reply/reply_at/edited_at
+--  them bang migration-2026-12-21-features6.sql khi nang cap DB cu)
+CREATE TABLE IF NOT EXISTS profile_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  changes TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS feedback_helpful (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  feedback_id INTEGER NOT NULL REFERENCES feedbacks(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE(feedback_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS saved_searches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  label TEXT DEFAULT '',
+  tab TEXT DEFAULT 'koc',
+  query TEXT DEFAULT '{}',
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_profile_history_user ON profile_history(user_id, id);
+CREATE INDEX IF NOT EXISTS idx_feedback_helpful_fb ON feedback_helpful(feedback_id);
+CREATE INDEX IF NOT EXISTS idx_saved_searches_user ON saved_searches(user_id, id);
+CREATE INDEX IF NOT EXISTS idx_feedbacks_collab ON feedbacks(collab_id);
+
+CREATE TABLE IF NOT EXISTS auth_identities (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  provider TEXT NOT NULL CHECK (provider IN ('google','facebook')),
+  provider_id TEXT NOT NULL,
+  email TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now')),
+  UNIQUE(provider, provider_id),
+  UNIQUE(user_id, provider)
+);
+CREATE TABLE IF NOT EXISTS oauth_pending (
+  token_hash TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  provider_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  name TEXT DEFAULT '',
+  avatar_url TEXT DEFAULT '',
+  role_hint TEXT DEFAULT '',
+  ref_code TEXT DEFAULT '',
+  expires_at INTEGER NOT NULL,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_auth_identities_user ON auth_identities(user_id);
+CREATE INDEX IF NOT EXISTS idx_oauth_pending_expires ON oauth_pending(expires_at);
+CREATE INDEX IF NOT EXISTS idx_products_seller ON products(seller_id, id);
