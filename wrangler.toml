@@ -14,3 +14,7 @@ database_id = "467383a8-f929-4594-bdda-976f342bea6e"
 [[r2_buckets]]
 binding = "IMAGES"
 bucket_name = "bookaff-images"
+
+# Kiem tra xac nhan con ban moi 2 ngay (moi gio mot lan)
+[triggers]
+crons = ["0 * * * *"]

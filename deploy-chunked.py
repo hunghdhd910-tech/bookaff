@@ -74,8 +74,11 @@ def main():
       form.append('worker.js', new Blob([bytes], { type: 'application/javascript+module' }), 'worker.js');
       const up = await cloudflare.request({ method: 'PUT', path: `/accounts/${accountId}/workers/scripts/bookaff`, body: form });
       const sub = await cloudflare.request({ method: 'POST', path: `/accounts/${accountId}/workers/scripts/bookaff/subdomain`, body: { enabled: true } });
+      let cron = null;
+      try { cron = await cloudflare.request({ method: 'PUT', path: `/accounts/${accountId}/workers/scripts/bookaff/schedules`, body: [{ cron: '0 * * * *' }] }); }
+      catch (e) { cron = { error: String(e && e.message || e) }; }
       await q("DROP TABLE IF EXISTS deploy_chunks");
-      return { upload_success: up.success, subdomain_success: sub.success, bytes: bytes.length };
+      return { upload_success: up.success, subdomain_success: sub.success, cron, bytes: bytes.length };
     """))
 
 

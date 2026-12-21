@@ -564,3 +564,36 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
 - Test: `node --test tests/*.test.mjs` gồm
   `tests/design2-2026-12-22.test.mjs` (45/45). Kiểm tra 390/768/1280px +
   dark mode bằng CSS/media query tĩnh (VM không có headless browser).
+
+### Sửa tiếp 22/12 + xác nhận còn bán mỗi 2 ngày
+- Header máy tính: tìm kiếm thu thành icon tròn, bấm mới mở rộng ô nhập có
+  gợi ý trực tiếp (Esc/bấm ra ngoài thu lại), menu "Job Live" không bị cắt ở
+  1280px; mobile giữ ô tìm kiếm hiện sẵn. Thẻ sản phẩm: nút "Chi tiết"
+  nowrap, nhãn "Chưa xác thực" cạnh tên brand. Nút CSKH tròn 48px chỉ icon
+  headset, mobile cao hơn thanh tab dưới 16px (+safe-area), xếp trên nút đăng
+  nổi khi có. Bỏ ô tìm kiếm trong hero và hàng 4 ô lối tắt trang chủ (lối tắt
+  trong Khu vực của tôi vẫn giữ). Thẻ job live dùng icon Lucide theo loại
+  job/ngành (review=clapperboard, mẫu live=user-round, online=wifi, tại
+  shop=store, ngành tương ứng) nền màu theo ngành thay khung chữ cái.
+- Hộp chi tiết sản phẩm/job: mục "Yêu cầu" (follower tối thiểu, GMV nếu bài
+  gốc có nêu, số KOC cần, hạn đăng ký, điều kiện quay/nội dung, key message,
+  dos/don'ts, quyền sử dụng nội dung — chỉ hiện trường có dữ liệu thật); mở
+  hộp đổi URL sang /p/{id} hoặc /j/{id} bằng history.pushState, đóng/Back quay
+  lại danh sách, mở thẳng link vẫn là trang chi tiết; ẩn "Ước tính hoa hồng"
+  khi không có giá; sửa dấu cách quanh dấu ·.
+- Xác nhận còn bán mỗi 2 ngày (sản phẩm + job live của nhà bán đã đăng ký;
+  cơ hội cộng đồng giữ quy tắc ẩn sau 30 ngày): mốc `last_confirmed_at` lúc
+  đăng/sửa/xác nhận. Sau 2 ngày hệ thống hỏi trong web (thông báo + banner
+  Khu vực của tôi, 2 nút to "Còn bán / còn tuyển" và "Ngừng rồi"). Xác nhận
+  còn bán thì gia hạn 2 ngày. Bấm Ngừng hoặc không trả lời trong 24 giờ kể từ
+  lúc hỏi thì mục bị ẩn khỏi danh sách công khai (soft-delete: ẩn + đóng ứng
+  tuyển, giữ hợp tác/feedback cũ), nhà bán khôi phục 1 chạm bằng nút Còn bán
+  / còn tuyển. Chạy bằng Cloudflare Cron Trigger mỗi giờ (`0 * * * *`, đặt
+  qua API khi deploy bằng deploy-chunked.py, khai trong wrangler.toml) cộng
+  kiểm tra lười khi tải API danh sách/dashboard/home/search/stats/thông báo
+  (giới hạn 5 phút/lần mỗi isolate). Chỉ thông báo trong web, không email/Zalo.
+  Migration: `migration-2026-12-22-confirm.sql`.
+- Test: `node --test tests/*.test.mjs` 51/51 gồm
+  `tests/fixes2-2026-12-22.test.mjs`; kiểm chứng thật trên public bằng tài
+  khoản nhà bán test + mốc thời gian giả lập (hỏi, gia hạn, ngừng chờ 24h,
+  không trả lời ẩn, khôi phục) rồi xóa sạch dữ liệu test.

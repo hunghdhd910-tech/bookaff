@@ -62,6 +62,11 @@ CREATE TABLE IF NOT EXISTS products (
   source_url TEXT DEFAULT '',
   source_label TEXT DEFAULT '',
   status TEXT DEFAULT 'open',
+  last_confirmed_at TEXT DEFAULT '',
+  confirm_asked_at TEXT DEFAULT '',
+  delete_after_at TEXT DEFAULT '',
+  stop_requested_at TEXT DEFAULT '',
+  auto_hidden_at TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS applications (
@@ -94,6 +99,11 @@ CREATE TABLE IF NOT EXISTS live_jobs (
   source_url TEXT DEFAULT '',
   source_label TEXT DEFAULT '',
   status TEXT DEFAULT 'open',
+  last_confirmed_at TEXT DEFAULT '',
+  confirm_asked_at TEXT DEFAULT '',
+  delete_after_at TEXT DEFAULT '',
+  stop_requested_at TEXT DEFAULT '',
+  auto_hidden_at TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS live_applications (

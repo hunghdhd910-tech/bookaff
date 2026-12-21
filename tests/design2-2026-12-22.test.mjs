@@ -49,8 +49,8 @@ test('muc 4: hero mobile gon + gradient brand-2, khoi noi bat ngay sau hero', ()
   assert.match(pageHtml, /\.hero-desc-long\{display:none\}/);
   assert.match(pageHtml, /\.hero-desc-short\{display:block/);
   assert.match(pageHtml, /#site-stats\{flex-wrap:nowrap;overflow-x:auto/);
-  assert.ok(pageHtml.indexOf('id="home-curated"') < pageHtml.indexOf('id="quick-actions"'),
-    'curated ngay sau hero de san pham dau tien lo ra som');
+  assert.ok(pageHtml.includes('id="home-curated"') && !pageHtml.includes('id="quick-actions"'),
+    'curated ngay sau hero, da bo hang loi tat');
 });
 
 test('muc 6: khoi noi bat cuon ngang scroll-snap mobile, luoi may tinh, Xem tat ca dang chu nho', () => {

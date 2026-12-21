@@ -24,8 +24,8 @@ test('QR Zalo la SVG tinh nhung trong trang, khong gui so ra dich vu QR ngoai', 
 test('nut CSKH goc phai duoi, tren tab mobile 64px, tranh nut dang noi (has-fab)', () => {
   assert.match(src, /#cskh-btn\{position:fixed;right:18px;bottom:20px;z-index:72/);
   assert.match(src, /body\.has-fab #cskh-btn\{bottom:96px\}/);
-  assert.match(src, /#cskh-btn\{right:12px;bottom:calc\(76px \+ env\(safe-area-inset-bottom\)\)/);
-  assert.match(src, /body\.has-fab #cskh-btn\{bottom:calc\(146px \+ env\(safe-area-inset-bottom\)\)\}/);
+  assert.match(src, /#cskh-btn\{right:12px;bottom:calc\(80px \+ env\(safe-area-inset-bottom\)\)\}/);
+  assert.match(src, /body\.has-fab #cskh-btn\{bottom:calc\(156px \+ env\(safe-area-inset-bottom\)\)\}/);
   assert.ok(src.includes("document.body.classList.toggle('has-fab', !!(fab && fab.innerHTML))"));
   // panel khong tran ngang o 390px, dark mode co mau rieng
   assert.match(src, /width:min\(340px,calc\(100vw - 24px\)\)/);
