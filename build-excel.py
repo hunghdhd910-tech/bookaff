@@ -12,8 +12,21 @@ def get(path):
         try: return json.loads(r.stdout)
         except Exception: continue
     raise RuntimeError('fetch failed '+path)
-koc=get('/api/users?role=koc')['users']; sellers=get('/api/users?role=seller')['users']
-products=get('/api/products')['products']; jobs=get('/api/live-jobs')['jobs']; stats=get('/api/stats')['stats']
+def get_all(path,key):
+    items=[]; offset=0
+    while True:
+        sep='&' if '?' in path else '?'
+        d=get(f'{path}{sep}limit=100&offset={offset}')
+        items+=d[key]
+        if not d.get('has_more'): return items
+        offset+=len(d[key])
+koc=get_all('/api/users?role=koc','users'); sellers=get_all('/api/users?role=seller','users')
+products=get_all('/api/products','products'); jobs=get_all('/api/live-jobs','jobs'); stats=get('/api/stats')['stats']
+# SDT/Zalo tu ghi trong bai goc: file local, KHONG dua len GitHub/web cong khai.
+contact_overrides={}
+_cf=pathlib.Path(__file__).parent/'research/contact-overrides.local.json'
+if _cf.exists():
+    contact_overrides={k.lower().lstrip('@'):v for k,v in json.loads(_cf.read_text()).items()}
 # nguon kiem chung cho batch moi
 src={}
 f=pathlib.Path(__file__).parent/'research/koc-tiktok-batch-2026-12-21.json'
@@ -56,14 +69,14 @@ for r in [['Tổng KOC',len(koc),'Sheet KOC - Tất cả'],['KOC có ảnh kênh
  ['Hợp tác',stats['collaborations'],'']]: add(ws,r)
 add(ws,['KOC THEO NGÀNH','',''],True)
 for cat,n in collections.Counter(u['niche'] or CR for u in koc).most_common(): add(ws,[cat,n,''])
-add(ws,['LƯU Ý','','Ô chưa có thông tin kiểm chứng ghi "Chưa rõ", không bịa số. Hồ sơ cộng đồng chưa xác thực/chưa đăng ký BookAff, liên hệ qua link gốc. Không có SĐT/Zalo/email cá nhân.'],True)
-KH=['STT','Tên hiển thị','TikTok handle','Link TikTok (đầy đủ)','Link ảnh kênh','Ngành hàng','Khu vực','Follower','View TB','GMV','Nhận live','Nguồn','Link nguồn (đầy đủ)','Link hồ sơ BookAff','Mô tả','Trạng thái']
-KW=[6,32,22,42,46,28,18,15,15,15,15,20,50,40,62,30]
+add(ws,['LƯU Ý','','Ô chưa có thông tin kiểm chứng ghi "Chưa rõ", không bịa số. Hồ sơ cộng đồng chưa xác thực/chưa đăng ký BookAff, liên hệ qua link gốc. SĐT/Zalo chỉ có ở hồ sơ tự ghi trong bài gốc (cột riêng, nhà bán đăng nhập mới thấy trên web); không có email cá nhân.'],True)
+KH=['STT','Tên hiển thị','TikTok handle','Link TikTok (đầy đủ)','Link ảnh kênh','Ngành hàng','Khu vực','Follower','View TB','GMV','Nhận live','SĐT/Zalo (tự ghi trong bài gốc)','Nguồn','Link nguồn (đầy đủ)','Link hồ sơ BookAff','Mô tả','Trạng thái']
+KW=[6,32,22,42,46,28,18,15,15,15,15,24,20,50,40,62,30]
 def krow(i,u):
     h=(u['tiktok'] or '').lstrip('@')
     return [i,u['name'],u['tiktok'] or CR,f'https://www.tiktok.com/@{h}' if h else CR,
       BASE+u['avatar_url'] if u['avatar_url'] else CR,u['niche'] or CR,u['area'] or CR,num(u['followers']),num(u['avg_views']),num(u['gmv']),
-      'Có nhận live' if u['accepts_live'] else CR,u['source_label'] or 'Đã đăng ký BookAff',
+      'Có nhận live' if u['accepts_live'] else CR,contact_overrides.get(h.lower(),CR),u['source_label'] or 'Đã đăng ký BookAff',
       src.get(h.lower(),u['source_url'] or CR),f"{BASE}/u/{u['id']}",u['bio'] or CR,
       'Chưa xác thực, chưa đăng ký BookAff' if u['source_label'] else 'Đã đăng ký BookAff']
 def ksheet(name,items):
