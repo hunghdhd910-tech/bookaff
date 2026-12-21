@@ -490,3 +490,15 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
   (1200×630, không chứa SĐT/email) khi không có ảnh thật/avatar.
 - Test: `node --test tests/batch8.test.mjs tests/fixes-2026-12-21.test.mjs
   tests/fixes-2026-12-22.test.mjs` — 27/27.
+
+### CSKH Zalo/Facebook (2026-12-22)
+- Nút nổi "💬 CSKH" góc phải dưới mọi trang chính + trang chia sẻ `/u /p /j`
+  (trên thanh tab mobile 64px, tự né nút đăng tin nhanh khi đã đăng nhập),
+  bấm mở panel "Hỗ trợ BookAff": Chat Zalo `0794348386`
+  (https://zalo.me/0794348386, có nút sao chép số + QR quét bằng điện
+  thoại), Chat Facebook/Messenger https://m.me/61593267052822 (tài khoản
+  Nguyễn Quang Hưng). Footer và mục Hỏi đáp cũng có 2 link này.
+- QR Zalo là SVG tĩnh tự tạo local nhúng trong Worker (đã giải mã kiểm
+  chứng đúng link), không dùng dịch vụ QR bên ngoài. Số Zalo do chủ BookAff
+  chủ động công khai cho CSKH.
+- Test: `node --test tests/cskh.test.mjs`.

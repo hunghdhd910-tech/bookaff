@@ -3278,6 +3278,7 @@ function clientApp() {
       ? `<div id="fab-menu"><button onclick="goPost('product')">➕ Đăng sản phẩm</button><button onclick="goPost('live')">🔴 Đăng job live</button></div>
          <button id="fab-main" onclick="toggleFab()">➕ Đăng tin nhanh</button>`
       : (me && me.role === 'koc' ? `<button id="fab-main" onclick="setTab('live')">🔴 Tìm job live</button>` : '');
+    document.body.classList.toggle('has-fab', !!(fab && fab.innerHTML));
   }
   window.quickProductChip = kind => {
     if (kind === 'comm10') { productCommMin = '10'; productSort = 'commission'; }
@@ -3789,6 +3790,9 @@ function clientApp() {
         <div class="card"><h3>Cảnh báo việc/KOC phù hợp, lịch trống, giới thiệu bạn bè</h3><p>Trong Khu vực của tôi: KOC lưu cảnh báo ngành/hoa hồng/nhận live để nhận thông báo khi có sản phẩm/job live mới khớp; nhà bán hàng lưu tiêu chí để được báo khi có KOC mới khớp. KOC đánh dấu lịch trống nhận live trong 30 ngày tới, shop lọc KOC theo ngày trống ở mục KOC. Mỗi tài khoản có link giới thiệu riêng: bạn bè đăng ký qua link thì cả hai nhận thêm 5 credit.</p></div>
         <div class="card"><h3>Cài BookAff lên màn hình chính</h3><p>BookAff là web app (PWA): trên điện thoại, mở menu trình duyệt và chọn "Thêm vào màn hình chính" / "Cài đặt ứng dụng" để dùng như app.</p></div>
         <div class="card"><h3>Chống spam</h3><p>Đăng ký/đăng bài/nhắn tin có giới hạn tần suất theo tài khoản và IP; vượt giới hạn sẽ tạm khóa ít phút. Email/Zalo không hiển thị công khai.</p></div>
+        <div class="card"><h3>Liên hệ & CSKH</h3><p>Cần hỗ trợ đăng ký, đăng sản phẩm/job live, mở liên hệ, nạp credit hoặc báo lỗi? Nhắn trực tiếp cho BookAff qua Zalo hoặc Facebook, BookAff phản hồi sớm nhất có thể. Bấm nút <b>💬 CSKH</b> ở góc phải dưới màn hình để quét mã QR Zalo bằng điện thoại.</p>
+        <p><a href="https://zalo.me/0794348386" target="_blank" rel="noopener"><button class="btn-block" style="background:linear-gradient(135deg,#0068ff,#00a2ff)">💬 Chat Zalo · 0794348386</button></a></p>
+        <p><a href="https://m.me/61593267052822" target="_blank" rel="noopener"><button class="btn-block" style="background:linear-gradient(135deg,#1877f2,#0d5fd1)">📘 Chat Facebook / Messenger</button></a></p></div>
         <div class="card"><h3>Bảo mật</h3><p>Email và Zalo không hiển thị công khai. Zalo chỉ hiện cho người đã mở liên hệ hoặc đã chốt hợp tác. Mật khẩu được hash, phiên đăng nhập dùng cookie HttpOnly.</p></div>`;
       }
     } catch (e) { main.innerHTML = '<p class="error">' + esc(e.message) + '</p>'; }
@@ -4298,6 +4302,61 @@ function clientApp() {
 
 
 // ---------- Trang chia sẻ công khai /u/:id /p/:id /j/:id (SEO + OG) ----------
+
+// ---------- CSKH: Zalo + Facebook cua chu BookAff (Quang chu dong cong khai) ----------
+const SUPPORT_ZALO_PHONE = '0794348386';
+const SUPPORT_ZALO_URL = 'https://zalo.me/0794348386';
+const SUPPORT_FB_URL = 'https://m.me/61593267052822'; // Messenger Nguyen Quang Hung (fb_user_id tu facebook-cli me)
+const SUPPORT_QR_SVG = '<svg class="cskh-qr-svg" viewBox="-4 -4 33 33" width="168" height="168" role="img" aria-label="Mã QR mở Zalo BookAff 0794348386"><rect x="-4" y="-4" width="33" height="33" fill="#fff"/><path d="M0 0h7v1h-7zM9 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM18 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM9 1h7v1h-7zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM8 2h4v1h-4zM14 2h2v1h-2zM18 2h1v1h-1zM20 2h3v1h-3zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h3v1h-3zM15 3h2v1h-2zM18 3h1v1h-1zM20 3h3v1h-3zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM8 4h1v1h-1zM10 4h1v1h-1zM13 4h2v1h-2zM18 4h1v1h-1zM20 4h3v1h-3zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM10 5h3v1h-3zM15 5h2v1h-2zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h7v1h-7zM8 7h2v1h-2zM11 7h1v1h-1zM14 7h1v1h-1zM16 7h1v1h-1zM0 8h1v1h-1zM2 8h5v1h-5zM12 8h2v1h-2zM18 8h5v1h-5zM0 9h1v1h-1zM4 9h2v1h-2zM8 9h5v1h-5zM14 9h1v1h-1zM19 9h1v1h-1zM23 9h1v1h-1zM0 10h4v1h-4zM6 10h2v1h-2zM9 10h1v1h-1zM14 10h3v1h-3zM18 10h1v1h-1zM20 10h2v1h-2zM23 10h2v1h-2zM1 11h1v1h-1zM4 11h2v1h-2zM10 11h3v1h-3zM15 11h4v1h-4zM20 11h1v1h-1zM24 11h1v1h-1zM0 12h4v1h-4zM5 12h2v1h-2zM8 12h2v1h-2zM12 12h2v1h-2zM15 12h1v1h-1zM17 12h4v1h-4zM22 12h3v1h-3zM0 13h1v1h-1zM3 13h2v1h-2zM7 13h1v1h-1zM12 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM19 13h1v1h-1zM21 13h1v1h-1zM23 13h1v1h-1zM0 14h1v1h-1zM4 14h5v1h-5zM12 14h2v1h-2zM15 14h3v1h-3zM19 14h3v1h-3zM23 14h2v1h-2zM0 15h1v1h-1zM4 15h1v1h-1zM7 15h2v1h-2zM11 15h1v1h-1zM14 15h3v1h-3zM18 15h3v1h-3zM24 15h1v1h-1zM0 16h1v1h-1zM3 16h4v1h-4zM8 16h2v1h-2zM13 16h1v1h-1zM16 16h5v1h-5zM22 16h1v1h-1zM8 17h5v1h-5zM14 17h3v1h-3zM20 17h2v1h-2zM0 18h7v1h-7zM12 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM22 18h3v1h-3zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h2v1h-2zM12 19h1v1h-1zM16 19h1v1h-1zM20 19h2v1h-2zM0 20h1v1h-1zM2 20h3v1h-3zM6 20h1v1h-1zM8 20h1v1h-1zM11 20h1v1h-1zM13 20h1v1h-1zM15 20h6v1h-6zM22 20h1v1h-1zM0 21h1v1h-1zM2 21h3v1h-3zM6 21h1v1h-1zM8 21h11v1h-11zM20 21h5v1h-5zM0 22h1v1h-1zM2 22h3v1h-3zM6 22h1v1h-1zM8 22h1v1h-1zM16 22h1v1h-1zM21 22h2v1h-2zM24 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h4v1h-4zM15 23h3v1h-3zM19 23h3v1h-3zM24 23h1v1h-1zM0 24h7v1h-7zM8 24h3v1h-3zM13 24h1v1h-1zM15 24h1v1h-1zM17 24h1v1h-1zM19 24h6v1h-6z" fill="#16181d"/></svg>'; // QR tu tao local (segno), giai ma kiem chung = https://zalo.me/0794348386
+const SUPPORT_CSS = `
+#cskh-btn{position:fixed;right:18px;bottom:20px;z-index:72;min-height:56px;padding:14px 20px;border:0;border-radius:999px;background:linear-gradient(135deg,#0068ff,#00a2ff);color:#fff;font:800 16px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;cursor:pointer;box-shadow:0 12px 28px rgba(0,104,255,.45);display:inline-flex;align-items:center;gap:8px}
+#cskh-btn:hover{filter:brightness(1.07)}
+body.has-fab #cskh-btn{bottom:96px}
+#cskh-panel{position:fixed;right:18px;bottom:88px;z-index:73;width:min(340px,calc(100vw - 24px));max-height:calc(100dvh - 120px);overflow:auto;background:#fff;color:#16181d;border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.35);padding:20px;display:none;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+body.has-fab #cskh-panel{bottom:164px}
+#cskh-panel.open{display:block}
+#cskh-panel h3{margin:0 36px 6px 0;font-size:21px}
+#cskh-panel .cskh-sub{margin:0 0 14px;color:#6b7280;font-size:14.5px;line-height:1.45}
+#cskh-close{position:absolute;top:10px;right:10px;width:40px;height:40px;min-height:40px;padding:0;border:0;border-radius:50%;background:#f3f4f6;color:#374151;font-size:19px;cursor:pointer}
+.cskh-action{display:flex;align-items:center;justify-content:center;gap:8px;min-height:58px;padding:14px 16px;border-radius:15px;color:#fff!important;text-decoration:none;font-weight:800;font-size:16.5px;text-align:center;margin:10px 0}
+.cskh-zalo{background:linear-gradient(135deg,#0068ff,#00a2ff);box-shadow:0 8px 20px rgba(0,104,255,.35)}
+.cskh-fb{background:linear-gradient(135deg,#1877f2,#0d5fd1);box-shadow:0 8px 20px rgba(24,119,242,.35)}
+.cskh-copy{width:100%;min-height:48px;padding:11px 14px;border:1.5px solid #d1d5db;border-radius:13px;background:#fff;color:#16181d;font:700 15px system-ui,sans-serif;cursor:pointer}
+.cskh-qr{text-align:center;margin-top:16px;padding-top:14px;border-top:1px solid #eef0f3}
+.cskh-qr-svg{border-radius:12px;border:1px solid #e5e7eb;background:#fff;max-width:100%;height:auto}
+.cskh-qr p{margin:8px 0 0;color:#6b7280;font-size:13.5px}
+.footer-contact{margin-top:8px;font-size:14px}
+.footer-contact a{font-weight:700}
+html[data-theme="dark"] #cskh-panel{background:#1a1d24;color:#e5e7eb}
+html[data-theme="dark"] #cskh-panel .cskh-sub,html[data-theme="dark"] .cskh-qr p{color:#9ca3af}
+html[data-theme="dark"] #cskh-close{background:#23262e;color:#e5e7eb}
+html[data-theme="dark"] .cskh-copy{background:#23262e;color:#f9fafb;border-color:#3a3f4b}
+html[data-theme="dark"] .cskh-qr{border-top-color:#2a2e37}
+@media (max-width:640px){
+  #cskh-btn{right:12px;bottom:calc(76px + env(safe-area-inset-bottom));min-height:54px;padding:12px 18px;font-size:15.5px}
+  body.has-fab #cskh-btn{bottom:calc(146px + env(safe-area-inset-bottom))}
+  #cskh-panel{right:12px;bottom:calc(140px + env(safe-area-inset-bottom));max-height:calc(100dvh - 160px)}
+  body.has-fab #cskh-panel{bottom:calc(210px + env(safe-area-inset-bottom));max-height:calc(100dvh - 230px)}
+}
+@media print{#cskh-btn,#cskh-panel{display:none!important}}
+`;
+function supportWidgetHtml() {
+  return `<button id="cskh-btn" type="button" onclick="toggleSupport()" aria-expanded="false" aria-controls="cskh-panel" aria-label="Mở hỗ trợ BookAff qua Zalo hoặc Facebook">💬 CSKH</button>
+<div id="cskh-panel" role="dialog" aria-label="Hỗ trợ BookAff">
+  <button id="cskh-close" type="button" onclick="toggleSupport()" aria-label="Đóng hỗ trợ">✕</button>
+  <h3>💬 Hỗ trợ BookAff</h3>
+  <p class="cskh-sub">Nhắn tin, BookAff phản hồi sớm nhất có thể.</p>
+  <a class="cskh-action cskh-zalo" href="${SUPPORT_ZALO_URL}" target="_blank" rel="noopener">💬 Chat Zalo · ${SUPPORT_ZALO_PHONE}</a>
+  <button class="cskh-copy" type="button" onclick="copySupportPhone(this)">📋 Sao chép số Zalo</button>
+  <a class="cskh-action cskh-fb" href="${SUPPORT_FB_URL}" target="_blank" rel="noopener">📘 Chat Facebook / Messenger</a>
+  <div class="cskh-qr">${SUPPORT_QR_SVG}<p>Quét QR bằng điện thoại để mở Zalo BookAff<br><b>${SUPPORT_ZALO_PHONE}</b></p></div>
+</div>
+<script>(function(){window.toggleSupport=function(){var p=document.getElementById('cskh-panel');var b=document.getElementById('cskh-btn');if(!p)return;var open=p.classList.toggle('open');if(b)b.setAttribute('aria-expanded',open?'true':'false');};window.copySupportPhone=function(btn){var done=function(){var t=btn.textContent;btn.textContent='✅ Đã sao chép ${SUPPORT_ZALO_PHONE}';setTimeout(function(){btn.textContent=t;},2000);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText('${SUPPORT_ZALO_PHONE}').then(done).catch(done);}else{var i=document.createElement('input');i.value='${SUPPORT_ZALO_PHONE}';document.body.appendChild(i);i.select();try{document.execCommand('copy');}catch(e){}i.remove();done();}};document.addEventListener('click',function(e){var p=document.getElementById('cskh-panel');if(p&&p.classList.contains('open')&&e.target.closest&&!e.target.closest('#cskh-panel,#cskh-btn')){p.classList.remove('open');var b=document.getElementById('cskh-btn');if(b)b.setAttribute('aria-expanded','false');}});document.addEventListener('keydown',function(e){if(e.key==='Escape'){var p=document.getElementById('cskh-panel');if(p)p.classList.remove('open');}});})();</script>`;
+}
+function supportFooterHtml() {
+  return `<div class="footer-contact">CSKH BookAff: <a href="${SUPPORT_ZALO_URL}" target="_blank" rel="noopener">💬 Chat Zalo ${SUPPORT_ZALO_PHONE}</a> · <a href="${SUPPORT_FB_URL}" target="_blank" rel="noopener">📘 Chat Facebook / Messenger</a></div>`;
+}
+
 function sharePage(title, desc, bodyHtml, canonical, opts = {}) {
   const t = escHtml(title), d = escHtml(desc);
   const img = opts.image ? escHtml(opts.image) : '';
@@ -4435,11 +4494,12 @@ html[data-theme="dark"] .pkg-card.selected,html[data-theme="dark"] .method-card.
 html[data-theme="dark"] .method-card small{color:#9ca3af}
 html[data-theme="dark"] .ledger-row{border-top-color:#2a2e37}
 @media (max-width:640px){.pkg-grid{grid-template-columns:1fr 1fr}.method-grid{grid-template-columns:1fr}.wallet-balance b{font-size:32px}}
-</style></head><body><main>
+${SUPPORT_CSS}</style></head><body><main>
 <div class="topbar"><a class="logo" href="/">Book<span>Aff</span></a><a href="/">← Về trang chủ</a></div>
 <div class="card">${bodyHtml}</div>
 <p class="muted" style="text-align:center;margin-top:16px">BookAff — sàn kết nối Nhà bán hàng ↔ KOC TikTok Affiliate · feedback kín 2 chiều</p>
-</main></body></html>`,
+<div style="text-align:center">${supportFooterHtml()}</div>
+</main>${supportWidgetHtml()}</body></html>`,
     { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
 }
 function tiktokUrl(handle) {
@@ -4913,7 +4973,7 @@ html[data-theme="dark"] .pkg-card.selected,html[data-theme="dark"] .method-card.
 html[data-theme="dark"] .method-card small{color:#9ca3af}
 html[data-theme="dark"] .ledger-row{border-top-color:#2a2e37}
 @media (max-width:640px){.pkg-grid{grid-template-columns:1fr 1fr}.method-grid{grid-template-columns:1fr}.wallet-balance b{font-size:32px}}
-</style></head><body>
+${SUPPORT_CSS}</style></head><body>
 <header><h1>Book<span>Aff</span></h1><button id="theme-toggle" class="ghost btn-sm" onclick="toggleTheme()" aria-label="Đổi giao diện sáng/tối">🌙 Tối</button><div id="head-actions"></div></header>
 <nav>
   <button data-tab="products" onclick="setTab('products')">Sản phẩm</button>
@@ -4941,7 +5001,7 @@ html[data-theme="dark"] .ledger-row{border-top-color:#2a2e37}
   <div id="home-curated"></div>
   <div id="main">Đang tải...</div>
 </main>
-<footer>BookAff — sàn kết nối Nhà bán hàng ↔ KOC TikTok Affiliate · feedback kín 2 chiều · Bấm <span class="kbd">/</span> hoặc <span class="kbd">Ctrl</span>+<span class="kbd">K</span> để tìm kiếm nhanh</footer>
+<footer>BookAff — sàn kết nối Nhà bán hàng ↔ KOC TikTok Affiliate · feedback kín 2 chiều · Bấm <span class="kbd">/</span> hoặc <span class="kbd">Ctrl</span>+<span class="kbd">K</span> để tìm kiếm nhanh${supportFooterHtml()}</footer>
 <nav id="bottom-nav" aria-label="Điều hướng chính">
   <button data-tab="products" onclick="setTab('products')"><span>🛍️</span>Sản phẩm</button>
   <button data-tab="koc" onclick="setTab('koc')"><span>🎬</span>KOC</button>
@@ -4951,6 +5011,7 @@ html[data-theme="dark"] .ledger-row{border-top-color:#2a2e37}
 </nav>
 <div id="fab"></div>
 <button id="back-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="Cuộn lên đầu trang">↑</button>
+${supportWidgetHtml()}
 <div id="modal-root"></div><div id="toast-root" aria-live="polite"></div>
 <script>(${clientApp.toString()})();</script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}</script>
