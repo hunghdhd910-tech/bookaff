@@ -25,7 +25,7 @@ test('community KOCs labeled reference-only, neutral live wording', () => {
   assert.ok(src.includes('Có hoạt động live (theo kênh)'));
   const home = src.split('async function loadHomeCurated()')[1].split('function relDate')[0];
   assert.ok(home.includes('Hồ sơ tham khảo — chưa đăng ký trên BookAff'));
-  assert.ok(!home.includes("' · 🔴 Nhận live'"), 'home KOC cards must not claim Nhận live for community profiles');
+  assert.ok(!home.includes("' · Nhận live'"), 'home KOC cards must not claim Nhận live for community profiles');
   const card = src.split('function userCard(u)')[1].split('function productCard')[0];
   assert.ok(card.includes('Có hoạt động live (theo kênh)'));
   assert.ok(!card.includes('Chưa rõ nhận live'));
@@ -57,10 +57,10 @@ test('wallet nav hidden for guests in UI, API still 401', () => {
 });
 
 test('save opportunity button for guests and logged-in, saved list in dashboard', () => {
-  assert.ok(src.includes('🤍 Lưu cơ hội'));
-  assert.ok(src.includes('❤️ Đã lưu cơ hội'));
+  assert.ok(src.includes("icon('heart') + ' Lưu cơ hội'") || src.includes('Lưu cơ hội'));
+  assert.ok(src.includes('Đã lưu cơ hội'));
   assert.ok(src.includes('saveOppGuest'));
-  assert.ok(src.includes('❤️ Cơ hội đã lưu'));
+  assert.ok(src.includes('Cơ hội đã lưu'));
 });
 
 test('relative date + 30-day hide from public lists, detail keeps old label', () => {

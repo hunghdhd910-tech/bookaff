@@ -502,3 +502,35 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
   chứng đúng link), không dùng dịch vụ QR bên ngoài. Số Zalo do chủ BookAff
   chủ động công khai cho CSKH.
 - Test: `node --test tests/cskh.test.mjs`.
+
+### Hệ thống thiết kế đợt 1/2/5 (2026-12-22)
+- Mục 1: CSS variables toàn site (`--brand:#FE2C55`, `--brand-2:#25F4EE` điểm
+  nhấn nhỏ, `--ink/--muted/--line/--bg/--card/--success/--warn`), font
+  "Be Vietnam Pro" 400/500/600/700 (`display=swap`, fallback hệ thống; CSP chỉ
+  mở thêm `fonts.googleapis.com` cho style và `fonts.gstatic.com` cho font),
+  body 15px, tiêu đề thẻ 16px/600, H2 22px/700, hero 32px/700 (mobile 26px),
+  bo góc thẻ 16px/nút 12px/badge 999px, bóng thẻ chuẩn + hover nhấc 2px
+  (tôn trọng `prefers-reduced-motion`), khoảng cách bội số 4px. Dark mode cùng
+  biến: nền `#0F1115`, thẻ `#171A21`.
+- Mục 2: thay toàn bộ emoji hệ thống trong nút/menu/tiêu đề/badge/toast bằng
+  icon Lucide (lucide.dev, giấy phép ISC) nhúng SVG inline 18px stroke 2,
+  không hotlink CDN. Ánh xạ chính: Sản phẩm=shopping-bag, KOC=users,
+  Job Live=radio, Ví=wallet, Của tôi=user, Tin nhắn=message-circle,
+  Thông báo=bell, Hoa hồng=percent, Mẫu free=gift, CSKH=headset,
+  Chia sẻ=share-2, Lưu=heart, Quản trị=shield, Hỏi đáp=circle-help.
+  Icon trang trí `aria-hidden`, nút chỉ-icon có `aria-label`. Emoji trong nội
+  dung người dùng/bài gốc giữ nguyên.
+- Mục 5: thẻ sản phẩm mới — ảnh/logo brand 1:1 bên trái (chưa có ảnh thì khung
+  chữ cái đầu tên brand, nền màu theo ngành), brand nhỏ màu muted, tiêu đề tối
+  đa 2 dòng, badge [Hoa hồng x%] nền brand nổi bật nhất, [Mẫu free] xanh nhạt,
+  [≥x follower] xám, [Tết] vàng nhạt, mùa khác badge trung tính nhỏ, không hiện
+  trường trống; chân thẻ "Chưa xác thực" (chỉ cơ hội cộng đồng) + icon lưu +
+  icon chia sẻ + nút chính "Xem chi tiết". Bỏ "Xem bài gốc" khỏi thẻ (nằm trong
+  chi tiết, kèm nút Đăng ký review cho KOC đủ điều kiện). Lưới 1 cột mobile /
+  2 cột tablet / 3 cột máy tính, gap 16px; skeleton cùng bố cục thẻ. Áp dụng
+  cho mục Sản phẩm, khối "Sản phẩm hoa hồng cao" trang chủ (dùng chung
+  `productCard`) và hồ sơ shop.
+- Chưa làm (để lượt sau theo chốt của Quang): mục 3 header/menu 1 hàng, mục 4
+  hero mobile gọn, mục 6 khối nổi bật cuộn ngang, mục 7 bộ lọc chip/bottom
+  sheet, mục 8 chi tiết nhỏ còn lại.
+- Test: `node --test tests/*.test.mjs` gồm `tests/design-2026-12-22.test.mjs`.

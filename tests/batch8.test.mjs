@@ -11,7 +11,7 @@ const { __test } = await import('../worker.js');
 
 // Extract pure client helpers between markers and eval them.
 const pure = workerSrc.split('// __BATCH8_PURE_START__')[1].split('// __BATCH8_PURE_END__')[0];
-const client = new Function(pure + '; return { calcCommission, buildIcsText, groupSearchResults };')();
+const client = new Function('icon', pure + '; return { calcCommission, buildIcsText, groupSearchResults };')(() => '<svg></svg>');
 
 test('commission calculator', () => {
   assert.deepEqual(client.calcCommission(200000, 15, 100), { perOrder: 30000, total: 3000000, orders: 100 });

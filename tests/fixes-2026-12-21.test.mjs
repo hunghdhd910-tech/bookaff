@@ -17,10 +17,11 @@ test('product card compact: brand/commission/free sample/min followers, no Chua 
   const card = src.split('function productCard(p)')[1].split('function liveJobCard')[0];
   assert.ok(!card.includes('Chưa rõ'), 'card must hide unknown fields');
   assert.ok(!card.includes('[Cộng đồng]') || card.includes("replace(/^\\[Cộng đồng\\]"), 'no stray [ before seller');
-  assert.equal((card.match(/chưa xác thực/g) || []).length, 1);
-  assert.ok(card.includes('shareBtn('));
-  const share = src.split('function shareBtn(path, title)')[1].split('window.copyShare')[0];
-  assert.equal((share.match(/<button/g) || []).length, 1 + 5); // 1 share button + 5 menu options in modal
+  assert.equal((card.match(/Chưa xác thực/g) || []).length, 1);
+  assert.ok(card.includes('shareIconBtn('));
+  assert.ok(!card.includes('Xem bài gốc'), 'source link only in detail');
+  const share = src.split('function shareBtn(path, title)')[1].split('window.shareMenu')[0];
+  assert.equal((share.match(/<button/g) || []).length, 2); // shareBtn + shareIconBtn, menu dung chung shareMenu
   assert.match(share, /shareMenu/);
 });
 

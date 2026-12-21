@@ -49,7 +49,7 @@ function err(message, status = 400) { return json({ error: message }, status); }
 function withSecurityHeaders(res) {
   const h = new Headers(res.headers);
   if (!h.has('strict-transport-security')) h.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
-  if (!h.has('content-security-policy')) h.set('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com https://www.facebook.com");
+  if (!h.has('content-security-policy')) h.set('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; connect-src 'self'; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com https://www.facebook.com");
   h.set('x-content-type-options', 'nosniff');
   if (!h.has('referrer-policy')) h.set('referrer-policy', 'same-origin');
   h.set('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()');
@@ -149,6 +149,96 @@ function publicUser(u, extra = {}) {
   return { ...out, ...extra };
 }
 function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// Icon Lucide (lucide.dev, giay phep ISC) nhung SVG inline, size 18 stroke 2.
+const LUCIDE_PATHS = {
+    'shopping-bag': '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+    'users': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    'radio': '<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/>',
+    'wallet': '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>',
+    'user': '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    'message-circle': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    'bell': '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    'percent': '<line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+    'gift': '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+    'home': '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+    'search': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    'bookmark': '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+    'heart': '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+    'share-2': '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>',
+    'headset': '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/><path d="M21 16v2a4 4 0 0 1-4 4h-5"/>',
+    'refresh-cw': '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    'moon': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    'shield': '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    'circle-help': '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+    'log-in': '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/>',
+    'user-plus': '<path d="M2 21a8 8 0 0 1 13.292-6"/><circle cx="10" cy="8" r="5"/><path d="M16 19h6"/><path d="M19 16v6"/>',
+    'sliders-horizontal': '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+    'calendar': '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    'map-pin': '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    'badge-check': '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
+    'triangle-alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    'star': '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.123 2.123 0 0 0 1.597-1.16z"/>',
+    'check': '<path d="M20 6 9 17l-5-5"/>',
+    'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    'circle-x': '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+    'copy': '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    'phone': '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    'mail': '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+    'eye': '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+    'lock': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    'lock-open': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+    'clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    'globe': '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+    'clapperboard': '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+    'video': '<path d="m16 10 6-3v10l-6-3"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+    'package': '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/>',
+    'sparkles': '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
+    'trending-up': '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+    'landmark': '<line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/>',
+    'calculator': '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M8 10h.01"/><path d="M12 10h.01"/><path d="M16 10h.01"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/>',
+    'download': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+    'save': '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+    'pencil': '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .62.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+    'trash-2': '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    'settings': '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    'printer': '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+    'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    'image': '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    'arrow-right': '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    'arrow-left': '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    'arrow-up': '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+    'arrow-down': '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+    'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+    'send': '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.146-10.94 10.939"/>',
+    'thumbs-up': '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>',
+    'scale': '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+    'coins': '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>',
+    'banknote': '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+    'target': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+    'rocket': '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
+    'snowflake': '<line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/>',
+    'flag': '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+    'ban': '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+    'hourglass': '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
+    'rotate-ccw': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    'shuffle': '<path d="m18 14 4-4-4-4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h4"/><path d="M2 6h4"/><path d="M12 18h6"/><path d="M12 6h6"/>',
+    'inbox': '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    'minus': '<path d="M5 12h14"/>',
+    'circle': '<circle cx="12" cy="12" r="10"/>',
+    'book-open': '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+    'link': '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    'log-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+    'store': '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2 2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/>'
+  };
+function lucide(name, cls) {
+  const p = LUCIDE_PATHS[name] || LUCIDE_PATHS.sparkles;
+  return '<svg class="ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + p + '</svg>';
+}
+
 function safeUrl(u) { const v = String(u || '').trim(); return /^https?:\/\//i.test(v) ? v : ''; }
 function clamp(v, min, max) { const n = +v || 0; return Math.min(Math.max(n, min), max); }
 async function sha256Hex(text) {
@@ -331,7 +421,7 @@ async function alertProductMatches(env, product, seller) {
       if ((+product.commission || 0) < (+a.min_commission || 0)) continue;
       if ((+product.min_followers || 0) > (+a.follower_threshold || 0) && (+a.follower_threshold || 0) > 0) continue;
       await notify(env, a.user_id, 'match_alert',
-        '🎯 Việc phù hợp: sản phẩm mới "' + product.name + '" (' + (product.category || 'chưa rõ ngành') + ', hoa hồng ' + product.commission + '%, ads ' + (product.ads_percent || 0) + '%) của ' + seller.name + ' khớp cảnh báo của bạn. Vào mục Sản phẩm để đăng ký review.',
+        'Việc phù hợp: sản phẩm mới "' + product.name + '" (' + (product.category || 'chưa rõ ngành') + ', hoa hồng ' + product.commission + '%, ads ' + (product.ads_percent || 0) + '%) của ' + seller.name + ' khớp cảnh báo của bạn. Vào mục Sản phẩm để đăng ký review.',
         'products', 'alert:' + a.id + ':product:' + product.id);
     }
   } catch (e) {}
@@ -346,7 +436,7 @@ async function alertJobMatches(env, job, seller) {
       if ((+job.commission || 0) < (+a.min_commission || 0)) continue;
       if ((+job.min_followers || 0) > (+a.follower_threshold || 0) && (+a.follower_threshold || 0) > 0) continue;
       await notify(env, a.user_id, 'match_alert',
-        '🎯 Job live phù hợp: "' + job.title + '" (' + (job.category || 'chưa rõ ngành') + (job.fee ? ', cát-xê ' + (+job.fee).toLocaleString('vi-VN') + 'đ' : '') + (job.commission ? ', hoa hồng live ' + job.commission + '%' : '') + ') của ' + seller.name + ' khớp cảnh báo của bạn. Vào mục Job Live để ứng tuyển.',
+        'Job live phù hợp: "' + job.title + '" (' + (job.category || 'chưa rõ ngành') + (job.fee ? ', cát-xê ' + (+job.fee).toLocaleString('vi-VN') + 'đ' : '') + (job.commission ? ', hoa hồng live ' + job.commission + '%' : '') + ') của ' + seller.name + ' khớp cảnh báo của bạn. Vào mục Job Live để ứng tuyển.',
         'live', 'alert:' + a.id + ':job:' + job.id);
     }
   } catch (e) {}
@@ -361,7 +451,7 @@ async function alertKocMatches(env, koc) {
       if ((+koc.followers || 0) < (+a.follower_threshold || 0)) continue;
       if (a.accepts_live && !koc.accepts_live) continue;
       await notify(env, a.user_id, 'match_alert',
-        '🎯 KOC phù hợp mới: ' + koc.name + ' (' + (koc.niche || 'chưa rõ ngành') + ', ' + (+koc.followers || 0).toLocaleString('vi-VN') + ' follower' + (koc.accepts_live ? ', nhận live' : '') + ') khớp tiêu chí của bạn. Vào mục KOC để xem hồ sơ.',
+        'KOC phù hợp mới: ' + koc.name + ' (' + (koc.niche || 'chưa rõ ngành') + ', ' + (+koc.followers || 0).toLocaleString('vi-VN') + ' follower' + (koc.accepts_live ? ', nhận live' : '') + ') khớp tiêu chí của bạn. Vào mục KOC để xem hồ sơ.',
         'koc', 'alert:' + a.id + ':koc:' + koc.id);
     }
   } catch (e) {}
@@ -467,7 +557,7 @@ async function checkLiveReminders(env, me) {
       if (!windowKey) continue;
       const partner = j.partner_name ? ' Đối tác: ' + j.partner_name + '.' : '';
       await notify(env, me.id, 'live_reminder',
-        '🔴 Nhắc lịch live: "' + j.title + '" ' + whenText + ' (' + j.live_at_label + (j.online ? ', online' : (j.location ? ', ' + j.location : '')) + ').' + partner,
+        'Nhắc lịch live: "' + j.title + '" ' + whenText + ' (' + j.live_at_label + (j.online ? ', online' : (j.location ? ', ' + j.location : '')) + ').' + partner,
         'dashboard', 'live:' + j.id + ':' + windowKey);
     }
   } catch (e) {}
@@ -580,12 +670,12 @@ function cookieValue(req, name) {
 }
 function authPage(title, bodyHtml, status = 200, extraHeaders = {}) {
   return new Response(`<!doctype html><html lang="vi"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escHtml(title)} | BookAff</title>
-<style>body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#f4f5f8;color:#16181d;margin:0;padding:24px 16px}
-.wrap{max-width:560px;margin:6vh auto;background:#fff;border-radius:20px;padding:30px 26px;box-shadow:0 12px 34px rgba(0,0,0,.12);text-align:center}
+<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"><title>${escHtml(title)} | BookAff</title>
+<style>:root{--brand:#FE2C55;--ink:#111318;--muted:#6B7280;--line:#ECEDF0;--bg:#F7F7F9;--card:#FFFFFF}body{font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:15px;background:var(--bg);color:var(--ink);margin:0;padding:24px 16px}.ico{width:18px;height:18px;vertical-align:-3px}
+.wrap{max-width:560px;margin:6vh auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:32px 24px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04);text-align:center}
 h1{font-size:26px;margin:0 0 8px}h1 span{color:#fe2c55}p{color:#374151;line-height:1.55}
-.btn{display:block;width:100%;box-sizing:border-box;min-height:64px;padding:18px;border:0;border-radius:16px;font-size:18px;font-weight:800;cursor:pointer;margin:14px 0;text-decoration:none}
-.btn-koc{background:linear-gradient(135deg,#fe2c55,#ff7a59);color:#fff}.btn-seller{background:#16181d;color:#fff}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;min-height:64px;padding:16px;border:0;border-radius:12px;font-size:17px;font-weight:700;cursor:pointer;margin:12px 0;text-decoration:none;font-family:inherit}
+.btn-koc{background:var(--brand);color:#fff}.btn-seller{background:var(--ink);color:#fff}
 .btn-back{background:#fff;color:#16181d;border:1.5px solid #d1d5db;min-height:52px;padding:14px;font-size:16px}
 .avatar{width:88px;height:88px;border-radius:50%;object-fit:cover;margin:8px auto}
 .muted{color:#6b7280;font-size:14px}.hint{outline:3px solid rgba(254,44,85,.45);outline-offset:2px}</style></head>
@@ -806,8 +896,8 @@ async function handleOAuth(req, env, url) {
      <p>Đăng nhập bằng ${cfg.label} thành công. Chọn vai trò để tạo tài khoản — sau này bạn tự sửa hồ sơ được.</p>
      <form method="POST" action="/auth/complete">
        <input type="hidden" name="pending_token" value="${pendingToken}">
-       <button class="btn btn-koc ${roleHint === 'koc' ? 'hint' : ''}" name="role" value="koc">🎬 Tôi là KOC — nhận việc review &amp; live</button>
-       <button class="btn btn-seller ${roleHint === 'seller' ? 'hint' : ''}" name="role" value="seller">🛍️ Tôi là nhà bán hàng — đăng sản phẩm tuyển KOC</button>
+       <button class="btn btn-koc ${roleHint === 'koc' ? 'hint' : ''}" name="role" value="koc">${lucide('clapperboard')} Tôi là KOC — nhận việc review &amp; live</button>
+       <button class="btn btn-seller ${roleHint === 'seller' ? 'hint' : ''}" name="role" value="seller">${lucide('shopping-bag')} Tôi là nhà bán hàng — đăng sản phẩm tuyển KOC</button>
      </form>
      <p class="muted">Nhà bán hàng đăng sản phẩm ngay sau bước này, không chờ admin duyệt.</p>`, 200, {
       'set-cookie': `oauth_pending=${pendingToken}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=900`,
@@ -892,7 +982,7 @@ function matchScore(product, u) {
   const catHit = tokens.some(t => niches.some(n => n.includes(t) || t.includes(n)));
   if (catHit) { score += 50; reasons.push('Cùng ngành' + (u.niche ? ': ' + u.niche : '')); }
   else if (!tokens.length || !niches.length) { score += 10; }
-  if (u.accepts_live) { score += 20; reasons.push(u.source_label ? 'Có hoạt động live (theo kênh)' : '🔴 Nhận live'); }
+  if (u.accepts_live) { score += 20; reasons.push(u.source_label ? 'Có hoạt động live (theo kênh)' : 'Nhận live'); }
   else if (u.source_label) { score += 5; }
   const minF = +product.min_followers || 0, fol = +u.followers || 0;
   if (minF && fol && fol >= minF) { score += 20; reasons.push('Đủ follower tối thiểu (' + fol.toLocaleString('vi-VN') + ')'); }
@@ -1113,7 +1203,7 @@ async function api(req, env, url) {
   }
   if (path === '/api/home' && method === 'GET') {
     const [topProducts, upcoming, latestJobs, liveKocs, favP, favJ] = await Promise.all([
-      env.DB.prepare(`SELECT p.id,p.name,p.category,p.price,p.commission,p.ads_percent,p.free_sample,p.spark,p.source_label,p.brand_name,p.image_key,p.created_at,u.name AS seller_name
+      env.DB.prepare(`SELECT p.id,p.name,p.category,p.price,p.commission,p.ads_percent,p.free_sample,p.spark,p.source_label,p.brand_name,p.image_key,p.created_at,p.season,p.min_followers,p.status,p.source_url,u.name AS seller_name,u.avatar_key AS seller_avatar_key
         FROM products p JOIN users u ON u.id=p.seller_id
         WHERE p.status='open' AND p.commission>0 AND p.created_at >= datetime('now','-30 days') ORDER BY p.commission DESC, p.ads_percent DESC, p.id DESC LIMIT 6`).all(),
       env.DB.prepare(`SELECT j.id,j.title,j.category,j.location,j.online,j.fee,j.commission,j.live_at,j.duration_min,j.source_label,j.created_at,u.name AS seller_name
@@ -1132,7 +1222,7 @@ async function api(req, env, url) {
     const future = upcoming.results.filter(j => { const ms = parseLiveAt(j.live_at); return ms && ms + (+j.duration_min || 60) * 60000 > now; });
     const jobList = (future.length ? future : latestJobs.results).map(j => ({ ...j, category: canonCategory(j.category), live_at_ms: parseLiveAt(j.live_at), is_favorite: favJ.has(j.id) }));
     return cachedJson(req, me, {
-      top_products: topProducts.results.map(p => ({ ...p, category: canonCategory(p.category), image_url: p.image_key ? '/img/' + p.image_key : '', image_key: undefined, is_favorite: favP.has(p.id) })),
+      top_products: topProducts.results.map(p => ({ ...p, category: canonCategory(p.category), season_label: SEASONS[p.season] || p.season, image_url: p.image_key ? '/img/' + p.image_key : '', image_key: undefined, seller_avatar_url: p.seller_avatar_key ? '/img/' + p.seller_avatar_key : '', seller_avatar_key: undefined, is_favorite: favP.has(p.id) })),
       jobs: jobList, jobs_have_time: future.length > 0,
       live_kocs: liveKocs.results.map(u => ({ ...u, avatar_url: u.avatar_key ? '/img/' + u.avatar_key : '', avatar_key: undefined })),
     });
@@ -2648,6 +2738,95 @@ async function api(req, env, url) {
 
 // ---------- Giao diện (chạy ở trình duyệt) ----------
 function clientApp() {
+
+  // Icon Lucide (ISC) SVG inline 18px stroke 2 — thay emoji he thong.
+  const ICON_PATHS = {
+    'shopping-bag': '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+    'users': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    'radio': '<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"/>',
+    'wallet': '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>',
+    'user': '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    'message-circle': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    'bell': '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    'percent': '<line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+    'gift': '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+    'home': '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+    'search': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    'bookmark': '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+    'heart': '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+    'share-2': '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>',
+    'headset': '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/><path d="M21 16v2a4 4 0 0 1-4 4h-5"/>',
+    'refresh-cw': '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    'moon': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    'shield': '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    'circle-help': '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+    'log-in': '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/>',
+    'user-plus': '<path d="M2 21a8 8 0 0 1 13.292-6"/><circle cx="10" cy="8" r="5"/><path d="M16 19h6"/><path d="M19 16v6"/>',
+    'sliders-horizontal': '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+    'calendar': '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    'map-pin': '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    'badge-check': '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
+    'triangle-alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    'star': '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.123 2.123 0 0 0 1.597-1.16z"/>',
+    'check': '<path d="M20 6 9 17l-5-5"/>',
+    'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    'circle-x': '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+    'copy': '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    'phone': '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    'mail': '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+    'eye': '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+    'lock': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    'lock-open': '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+    'clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    'globe': '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+    'clapperboard': '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+    'video': '<path d="m16 10 6-3v10l-6-3"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+    'package': '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/>',
+    'sparkles': '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
+    'trending-up': '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+    'landmark': '<line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/>',
+    'calculator': '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M8 10h.01"/><path d="M12 10h.01"/><path d="M16 10h.01"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/>',
+    'download': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+    'save': '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+    'pencil': '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .62.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+    'trash-2': '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    'settings': '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    'printer': '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+    'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    'image': '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    'arrow-right': '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    'arrow-left': '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    'arrow-up': '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+    'arrow-down': '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+    'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+    'send': '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.146-10.94 10.939"/>',
+    'thumbs-up': '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>',
+    'scale': '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+    'coins': '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>',
+    'banknote': '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+    'target': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+    'rocket': '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
+    'snowflake': '<line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/>',
+    'flag': '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+    'ban': '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+    'hourglass': '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
+    'rotate-ccw': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    'shuffle': '<path d="m18 14 4-4-4-4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h4"/><path d="M2 6h4"/><path d="M12 18h6"/><path d="M12 6h6"/>',
+    'inbox': '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    'minus': '<path d="M5 12h14"/>',
+    'circle': '<circle cx="12" cy="12" r="10"/>',
+    'book-open': '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+    'link': '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    'log-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+    'store': '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2 2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/>'
+  };
+  function icon(name, cls) {
+    const p = ICON_PATHS[name] || ICON_PATHS.sparkles;
+    return '<svg class="ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + p + '</svg>';
+  }
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = n => (+n || 0).toLocaleString('vi-VN');
@@ -2676,9 +2855,9 @@ function clientApp() {
     root.innerHTML = `<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" aria-label="Chọn vai trò" style="max-width:560px;text-align:center">
       <h3>Bạn là ai trên BookAff?</h3>
       <p class="muted">Chọn để BookAff sắp xếp giao diện đúng nhu cầu của bạn. Đổi lại bất cứ lúc nào bằng nút “Đổi vai trò”.</p>
-      <button class="btn-xl btn-block" style="min-height:76px;font-size:20px" onclick="chooseRole('seller')">🛍️ Tôi là Nhà bán hàng</button>
+      <button class="btn-xl btn-block" style="min-height:76px;font-size:20px" onclick="chooseRole('seller')">${icon('shopping-bag')} Tôi là Nhà bán hàng</button>
       <p class="muted" style="margin:2px 0 14px">Đăng sản phẩm & job live, tìm KOC bán hàng cho shop của bạn.</p>
-      <button class="btn-xl btn-block" style="min-height:76px;font-size:20px;background:linear-gradient(135deg,#16181d,#3b0a1e)" onclick="chooseRole('koc')">🎬 Tôi là KOC</button>
+      <button class="btn-xl btn-block" style="min-height:76px;font-size:20px;background:linear-gradient(135deg,#16181d,#3b0a1e)" onclick="chooseRole('koc')">${icon('clapperboard')} Tôi là KOC</button>
       <p class="muted" style="margin:2px 0 14px">Tìm sản phẩm hoa hồng cao, nhận mẫu miễn phí và job livestream.</p>
       <button class="ghost btn-block" onclick="skipRole()">Xem trước đã</button>
     </div></div>`;
@@ -2690,18 +2869,18 @@ function clientApp() {
     return data;
   }
   const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) });
-  function stars(v) { return v == null ? 'Chưa có feedback' : '⭐ ' + v; }
+  function stars(v) { return v == null ? 'Chưa có feedback' : icon('star', 'ico-star') + ' ' + v; }
   const safeHref = u => /^https?:\/\//i.test(String(u || '')) ? esc(u) : '#';
-  const pkgKind = { video: '🎬 Video review', live: '🔴 Ca livestream', combo: '📦 Combo', khac: '✨ Khác' };
+  const pkgKind = { video: icon('clapperboard') + ' Video review', live: icon('radio') + ' Ca livestream', combo: icon('package') + ' Combo', khac: icon('sparkles') + ' Khác' };
   const stageLabel = k => (pipelineStages.find(x => x.key === k) || {}).label || k || 'Đã chốt hợp tác';
   function liveCountdown(j) {
     if (!j.live_at_ms) return '';
     const diff = j.live_at_ms - Date.now();
-    if (diff <= 0) return '🔴 Đang live / vừa bắt đầu';
+    if (diff <= 0) return 'Đang live / vừa bắt đầu';
     const h = Math.floor(diff / 3600000), m = Math.round((diff % 3600000) / 60000);
     if (h >= 24) return 'Còn ' + Math.floor(h / 24) + ' ngày ' + (h % 24) + ' giờ nữa';
-    if (h >= 1) return '⏰ Còn ' + h + ' giờ ' + m + ' phút nữa';
-    return '⏰ Còn ' + Math.max(m, 1) + ' phút nữa';
+    if (h >= 1) return 'Còn ' + h + ' giờ ' + m + ' phút nữa';
+    return 'Còn ' + Math.max(m, 1) + ' phút nữa';
   }
 
   // ---------- Dot 8: toast, may tinh hoa hong, lich .ics, KOC phu hop, tim kiem, trang chu, dark mode ----------
@@ -2737,22 +2916,22 @@ function clientApp() {
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BookAff//Job Live//VI', 'BEGIN:VEVENT',
       'UID:bookaff-live-' + j.id + '@bookaff', 'DTSTAMP:' + stamp(Date.now()),
       'DTSTART:' + stamp(startMs), 'DTEND:' + stamp(startMs + dur * 60000),
-      'SUMMARY:' + icsEscape('🔴 Live: ' + (j.title || 'Job live BookAff')),
+      'SUMMARY:' + icsEscape('Live: ' + (j.title || 'Job live BookAff')),
       'DESCRIPTION:' + icsEscape(desc),
       'LOCATION:' + icsEscape(j.online ? 'Live online' : (j.location || 'Chưa rõ')),
       'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   }
   function groupSearchResults(d) {
     return [
-      { key: 'kocs', label: '🎬 KOC', items: (d && d.kocs) || [] },
-      { key: 'products', label: '🛍️ Sản phẩm / cơ hội', items: (d && d.products) || [] },
-      { key: 'jobs', label: '🔴 Job live', items: (d && d.jobs) || [] },
+      { key: 'kocs', label: icon('users') + ' KOC', items: (d && d.kocs) || [] },
+      { key: 'products', label: icon('shopping-bag') + ' Sản phẩm / cơ hội', items: (d && d.products) || [] },
+      { key: 'jobs', label: icon('radio') + ' Job live', items: (d && d.jobs) || [] },
     ].filter(g => g.items.length);
   }
   // __BATCH8_PURE_END__
   function calcHtml(p, prefix) {
-    if (!p.commission) return '<p class="muted">🧮 Chưa ước tính được hoa hồng: % hoa hồng Chưa rõ.</p>';
-    return `<div class="calc-box"><b>🧮 Ước tính hoa hồng</b> <span class="muted">(chỉ là ước tính theo giá × ${p.commission}% × số đơn)</span>
+    if (!p.commission) return '<p class="muted">' + icon('calculator') + ' Chưa ước tính được hoa hồng: % hoa hồng Chưa rõ.</p>';
+    return `<div class="calc-box"><b>${icon('calculator')} Ước tính hoa hồng</b> <span class="muted">(chỉ là ước tính theo giá × ${p.commission}% × số đơn)</span>
       <div class="calc-row">
         <label>Giá bán (đ)<input id="${prefix}-price-${p.id}" type="number" min="0" value="${p.price || ''}" placeholder="${p.price ? '' : 'Giá gốc Chưa rõ — nhập giá dự kiến'}" oninput="calcComm(${p.id},'${prefix}')"></label>
         <label>Số đơn dự kiến<input id="${prefix}-orders-${p.id}" type="number" min="0" value="100" oninput="calcComm(${p.id},'${prefix}')"></label>
@@ -2782,21 +2961,21 @@ function clientApp() {
   };
   window.showMatchingKocs = async productId => {
     const root = document.getElementById('modal-root'); if (!root) return;
-    root.innerHTML = '<div class="modal-back" onclick="if(event.target===this)closeQuickView()"><div class="modal" role="dialog" aria-modal="true"><h3>🎯 KOC phù hợp</h3><p class="muted">Đang tìm KOC theo ngành hàng...</p></div></div>';
+    root.innerHTML = '<div class="modal-back" onclick="if(event.target===this)closeQuickView()"><div class="modal" role="dialog" aria-modal="true"><h3>' + icon('target') + ' KOC phù hợp</h3><p class="muted">Đang tìm KOC theo ngành hàng...</p></div></div>';
     try {
       const d = await api('/api/products/' + productId + '/matching-kocs');
       root.innerHTML = `<div class="modal-back" onclick="if(event.target===this)closeQuickView()"><div class="modal" role="dialog" aria-modal="true">
-        <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><h3>🎯 KOC phù hợp</h3>
-        <button class="ghost btn-sm" onclick="closeQuickView()" aria-label="Đóng">✕ Đóng</button></div>
+        <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><h3>${icon('target')} KOC phù hợp</h3>
+        <button class="ghost btn-sm" onclick="closeQuickView()" aria-label="Đóng">${icon('x')} Đóng</button></div>
         <p class="muted">${esc(d.note)}</p>
         ${(d.kocs || []).map(u => `<div class="match-row">${avatarHtml(u.avatar_url, u.name, u.niche, 52)}
           <div style="flex:1"><b>${esc(u.name)}</b> <span class="badge">${esc(u.match_level)}</span>${u.source_label ? ' <span class="badge badge-amber">' + esc(u.source_label) + '</span>' : ''}
-          <div class="muted">${esc([u.niche, u.area ? '📍 ' + u.area : '', u.followers ? fmt(u.followers) + ' follower' : '', liveLabel(u)].filter(Boolean).join(' · '))}</div>
+          <div class="muted">${esc([u.niche, u.area ? u.area : '', u.followers ? fmt(u.followers) + ' follower' : '', liveLabel(u)].filter(Boolean).join(' · '))}</div>
           ${u.source_label ? '<div class="mini-note" style="font-size:12px;color:#9a3412;background:#ffedd5;border-radius:8px;padding:5px 8px;font-weight:600">Hồ sơ tham khảo — chưa đăng ký trên BookAff</div>' : ''}
           <div>${(u.reasons || []).map(r => '<span class="badge badge-soft">' + esc(r) + '</span>').join(' ')}</div></div>
           <a href="/u/${u.id}" target="_blank" rel="noopener"><button class="ghost">Xem hồ sơ</button></a></div>`).join('')
           || '<p class="muted">Chưa tìm thấy KOC khớp ngành này. Hãy xem toàn bộ danh sách KOC.</p>'}
-        <button class="btn-xl btn-block" onclick="closeQuickView();setTab('koc')">Xem tất cả KOC →</button>
+        <button class="btn-xl btn-block" onclick="closeQuickView();setTab('koc')">Xem tất cả KOC ${icon('arrow-right')}</button>
         <button class="ghost btn-block" onclick="closeQuickView()">Quay lại</button></div></div>`;
     } catch (e) { closeQuickView(); toast(e.message); }
   };
@@ -2805,11 +2984,11 @@ function clientApp() {
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem('bookaff_theme', next); } catch (e) {}
     syncThemeBtn();
-    toast(next === 'dark' ? '🌙 Đã bật chế độ tối' : '☀️ Đã bật chế độ sáng');
+    toast(next === 'dark' ? 'Đã bật chế độ tối' : 'Đã bật chế độ sáng');
   };
   function syncThemeBtn() {
     const b = document.getElementById('theme-toggle');
-    if (b) b.textContent = document.documentElement.dataset.theme === 'dark' ? '☀️ Sáng' : '🌙 Tối';
+    if (b) b.innerHTML = document.documentElement.dataset.theme === 'dark' ? icon('sun') + ' Sáng' : icon('moon') + ' Tối';
   }
   window.goSearchResult = idx => {
     const r = (window.__gsResults || [])[idx]; if (!r) return;
@@ -2835,7 +3014,7 @@ function clientApp() {
           const name = x.name || x.title || '';
           const idx = flat.length; flat.push({ type, id: x.id, name });
           const sub = esc([type === 'koc'
-            ? [x.niche, x.followers ? fmt(x.followers) + ' follower' : '', liveLabel(x), x.source_label ? 'Hồ sơ tham khảo — chưa đăng ký' : '']
+            ? [x.niche, x.followers ? fmt(x.followers) + ' follower' : '', x.accepts_live ? (x.source_label ? 'Có hoạt động live (theo kênh)' : 'Nhận live') : '', x.source_label ? 'Hồ sơ tham khảo — chưa đăng ký' : '']
             : type === 'product'
               ? [canonCat(x.category), x.commission ? 'Hoa hồng ' + x.commission + '%' : '']
               : [canonCat(x.category), x.fee ? 'Cát-xê ' + fmt(x.fee) + 'đ' : '', x.live_at || '']].flat().filter(Boolean).join(' · '));
@@ -2876,22 +3055,17 @@ function clientApp() {
       const joinFacts = arr => arr.filter(Boolean).join(' · ');
       const mini = (href, title, sub, badge, media, note, actions) => `<div class="mini-card"><a class="mini-main" href="${href}">${media || ''}${badge ? `<span class="badge">${badge}</span>` : ''}<b>${esc(title)}</b>${sub ? `<small>${sub}</small>` : ''}${note ? `<span class="mini-note">${note}</span>` : ''}</a>${actions ? `<div class="mini-actions">${actions}</div>` : ''}</div>`;
       const sec = (title, cards, kind, btn) => cards.length
-        ? `<section class="curated-sec"><div class="curated-head"><h3>${title}</h3><button class="btn-xl" onclick="seeAllCurated('${kind}')">${btn} →</button></div><div class="mini-row">${cards.join('')}</div></section>` : '';
-      const secProducts = sec('💰 Sản phẩm hoa hồng cao', (d.top_products || []).map(p => mini('/p/' + p.id, p.name,
-          esc(joinFacts([p.brand_name, canonCat(p.category), p.ads_percent ? 'Ads ' + p.ads_percent + '%' : '', p.free_sample ? '🎁 Mẫu miễn phí' : '', relDate(p.created_at)])),
-          p.commission ? 'Hoa hồng ' + p.commission + '%' : '',
-          p.image_url ? `<img class="mini-img" src="${esc(p.image_url)}" alt="" loading="lazy">` : avatarHtml('', p.brand_name || p.name, p.category, 56),
-          p.source_label ? 'Cơ hội cộng đồng — chưa xác thực' : '',
-          favBtn('product', p.id, p.is_favorite))), 'products', 'Xem tất cả sản phẩm');
-      const secJobs = sec(d.jobs_have_time ? '🔴 Job live sắp diễn ra' : '🔴 Job live mới nhất', (d.jobs || []).map(j => mini('/j/' + j.id, j.title,
-          esc(joinFacts([canonCat(j.category), j.online ? '🌐 Online' : (j.location ? '📍 ' + j.location : ''), j.live_at ? new Date(j.live_at).toLocaleString('vi-VN') + (liveCountdown(j) ? ' · ' + liveCountdown(j) : '') : '', relDate(j.created_at)])),
+        ? `<section class="curated-sec"><div class="curated-head"><h3>${title}</h3><button class="btn-xl" onclick="seeAllCurated('${kind}')">${btn} ${icon('arrow-right')}</button></div><div class="mini-row">${cards.join('')}</div></section>` : '';
+      const secProducts = sec(icon('percent') + ' Sản phẩm hoa hồng cao', (d.top_products || []).map(p => productCard(p)), 'products', 'Xem tất cả sản phẩm');
+      const secJobs = sec(icon('radio') + (d.jobs_have_time ? ' Job live sắp diễn ra' : ' Job live mới nhất'), (d.jobs || []).map(j => mini('/j/' + j.id, j.title,
+          esc(joinFacts([canonCat(j.category), j.online ? 'Online' : (j.location ? j.location : ''), j.live_at ? new Date(j.live_at).toLocaleString('vi-VN') + (liveCountdown(j) ? ' · ' + liveCountdown(j) : '') : '', relDate(j.created_at)])),
           j.fee ? 'Cát-xê ' + fmt(j.fee) + 'đ' : (j.commission ? 'Hoa hồng live ' + j.commission + '%' : ''),
           avatarHtml('', j.title, j.category, 56),
           j.source_label ? 'Job cộng đồng — chưa xác thực, liên hệ qua bài gốc' : '',
           favBtn('live_job', j.id, j.is_favorite))), 'jobs', 'Xem tất cả job live');
-      const secKocs = sec('🎬 KOC có hoạt động live', (d.live_kocs || []).map(u => mini('/u/' + u.id, u.name,
-          esc(joinFacts([u.niche, u.area ? '📍 ' + u.area : '', u.followers ? fmt(u.followers) + ' follower' : '', liveLabel(u)])),
-          u.source_label ? '' : '🔴 Nhận live',
+      const secKocs = sec(icon('clapperboard') + ' KOC có hoạt động live', (d.live_kocs || []).map(u => mini('/u/' + u.id, u.name,
+          esc(joinFacts([u.niche, u.area ? u.area : '', u.followers ? fmt(u.followers) + ' follower' : '', liveLabel(u)])),
+          u.source_label ? '' : icon('radio') + ' Nhận live',
           avatarHtml(u.avatar_url, u.name, u.niche, 64),
           u.source_label ? 'Hồ sơ tham khảo — chưa đăng ký trên BookAff' : '',
           '')), 'kocs', 'Xem tất cả KOC live');
@@ -2910,26 +3084,34 @@ function clientApp() {
     return d + ' ngày trước' + (d > 30 ? ' · Bài đã quá 30 ngày' : '');
   }
   const canonCat = c => { const v = String(c || '').trim(); return (!v || v === 'Chưa nêu' || v === 'Khác') ? '' : v; };
-  const liveLabel = u => !u.accepts_live ? '' : (u.source_label ? 'Có hoạt động live (theo kênh)' : '🔴 Nhận live');
+  const liveLabel = u => !u.accepts_live ? '' : (u.source_label ? 'Có hoạt động live (theo kênh)' : icon('radio') + ' Nhận live');
   window.saveOppGuest = () => { toast('Đăng nhập hoặc đăng ký KOC để lưu cơ hội này.'); showAuth('register', 'koc'); };
   function favBtn(type, id, isFav) {
     const opp = type === 'product' || type === 'live_job';
-    if (!me) return opp ? `<button class="ghost" onclick="saveOppGuest()">🤍 Lưu cơ hội</button>` : '';
-    return `<button class="ghost" onclick="toggleFav('${type}',${id})">${isFav ? (opp ? '❤️ Đã lưu cơ hội' : '❤️ Đã lưu') : (opp ? '🤍 Lưu cơ hội' : '🤍 Lưu')}</button>`;
+    if (!me) return opp ? `<button class="ghost" onclick="saveOppGuest()">${icon('heart')} Lưu cơ hội</button>` : '';
+    return `<button class="ghost" onclick="toggleFav('${type}',${id})" aria-pressed="${isFav ? 'true' : 'false'}">${icon('heart', isFav ? 'ico-fill' : '')} ${isFav ? (opp ? 'Đã lưu cơ hội' : 'Đã lưu') : (opp ? 'Lưu cơ hội' : 'Lưu')}</button>`;
+  }
+  function favIconBtn(type, id, isFav) {
+    if (!me) return `<button class="ghost icon-btn" onclick="saveOppGuest()" aria-label="Lưu cơ hội">${icon('heart')}</button>`;
+    return `<button class="ghost icon-btn${isFav ? ' is-fav' : ''}" onclick="toggleFav('${type}',${id})" aria-label="${isFav ? 'Bỏ lưu cơ hội' : 'Lưu cơ hội'}" aria-pressed="${isFav ? 'true' : 'false'}">${icon('heart', isFav ? 'ico-fill' : '')}</button>`;
   }
   function shareBtn(path, title) {
     const t = esc(title || 'BookAff').replace(/'/g, "\\'");
-    return `<button class="ghost" onclick="shareMenu('${path}','${t}')">🔗 Chia sẻ</button>`;
+    return `<button class="ghost" onclick="shareMenu('${path}','${t}')">${icon('share-2')} Chia sẻ</button>`;
+  }
+  function shareIconBtn(path, title) {
+    const t = esc(title || 'BookAff').replace(/'/g, "\\'");
+    return `<button class="ghost icon-btn" onclick="shareMenu('${path}','${t}')" aria-label="Chia sẻ">${icon('share-2')}</button>`;
   }
   window.shareMenu = (path, title) => {
     const root = document.getElementById('modal-root'); if (!root) { shareNative(path, title); return; }
     const t = esc(title || 'BookAff').replace(/'/g, "\\'");
     root.innerHTML = `<div class="modal-back" onclick="if(event.target===this)closeQuickView()"><div class="modal" role="dialog" aria-modal="true" style="max-width:420px">
       <h3>Chia sẻ</h3>
-      <button class="btn-block" onclick="closeQuickView();shareNative('${path}','${t}')">📤 Chia sẻ qua ứng dụng</button>
+      <button class="btn-block" onclick="closeQuickView();shareNative('${path}','${t}')">${icon('send')} Chia sẻ qua ứng dụng</button>
       <button class="ghost btn-block" onclick="closeQuickView();shareFb('${path}','${t}')">Facebook</button>
       <button class="ghost btn-block" onclick="closeQuickView();shareZalo('${path}','${t}')">Zalo</button>
-      <button class="ghost btn-block" onclick="closeQuickView();copyShare('${path}')">📋 Copy link</button>
+      <button class="ghost btn-block" onclick="closeQuickView();copyShare('${path}')">${icon('copy')} Copy link</button>
       <button class="ghost btn-block" onclick="closeQuickView()">Đóng</button></div></div>`;
   };
   window.copyShare = async path => { const url = location.origin + path; try { await navigator.clipboard.writeText(url); toast('Đã copy link: ' + url); } catch (e) { prompt('Copy link chia sẻ:', url); } };
@@ -2964,18 +3146,18 @@ function clientApp() {
   };
   window.showCompare = () => {
     const list = compareList();
-    if (list.length < 2) { toast('Hãy chọn ít nhất 2 KOC bằng nút ⚖️ So sánh KOC trên thẻ KOC.'); return; }
+    if (list.length < 2) { toast('Hãy chọn ít nhất 2 KOC bằng nút So sánh KOC trên thẻ KOC.'); return; }
     const rows = [['Ngành', x => esc(x.niche || 'Chưa rõ') + (x.niche_secondary ? ' · ' + esc(x.niche_secondary) : '')],
       ['Khu vực', x => esc(x.area || 'Chưa rõ')], ['TikTok', x => esc(x.tiktok || 'Chưa rõ')],
       ['Follower', x => x.followers ? fmt(x.followers) : 'Chưa rõ'], ['View TB', x => x.avg_views ? fmt(x.avg_views) : 'Chưa rõ'],
-      ['GMV', x => x.gmv ? fmt(x.gmv) + 'đ' : 'Chưa rõ'], ['Nhận live', x => x.accepts_live ? '🔴 Có' : (x.source_label ? 'Chưa rõ' : 'Không')],
-      ['Đánh giá', x => x.rating ? '⭐ ' + x.rating + ' (' + (x.feedback_count || 0) + ' feedback)' : 'Chưa có feedback'],
+      ['GMV', x => x.gmv ? fmt(x.gmv) + 'đ' : 'Chưa rõ'], ['Nhận live', x => x.accepts_live ? icon('radio') + ' Có' : (x.source_label ? 'Chưa rõ' : 'Không')],
+      ['Đánh giá', x => x.rating ? icon('star', 'ico-star') + ' ' + x.rating + ' (' + (x.feedback_count || 0) + ' feedback)' : 'Chưa có feedback'],
       ['Muốn hợp tác lại', x => x.want_again_pct != null ? x.want_again_pct + '%' : 'Chưa rõ'],
       ['Gói dịch vụ', x => (x.packages || []).join('<br>') || 'Chưa rõ']];
     document.getElementById('modal-root').innerHTML =
       `<div class="modal-back" onclick="if(event.target===this)closeQuickView()"><div class="modal" role="dialog" aria-modal="true" style="max-width:900px">
-        <div style="display:flex;justify-content:space-between;gap:12px"><h3>⚖️ So sánh ${list.length} KOC</h3>
-        <button class="ghost btn-sm" onclick="closeQuickView()">✕ Đóng</button></div>
+        <div style="display:flex;justify-content:space-between;gap:12px"><h3>${icon('scale')} So sánh ${list.length} KOC</h3>
+        <button class="ghost btn-sm" onclick="closeQuickView()">${icon('x')} Đóng</button></div>
         <div style="overflow:auto"><table style="border-collapse:collapse;width:100%;min-width:560px">
         <tr><th style="text-align:left;padding:10px;border-bottom:2px solid #eee"></th>${list.map(x => `<th style="text-align:left;padding:10px;border-bottom:2px solid #eee">${esc(x.name)}<br><a href="/u/${x.id}" target="_blank">Xem hồ sơ</a><br><button class="ghost btn-sm" onclick="toggleCompare(${x.id});showCompare()">Bỏ khỏi so sánh</button></th>`).join('')}</tr>
         ${rows.map(([label, fn]) => `<tr><td style="padding:10px;border-bottom:1px solid #eee"><b>${label}</b></td>${list.map(x => `<td style="padding:10px;border-bottom:1px solid #eee">${fn(x)}</td>`).join('')}</tr>`).join('')}
@@ -3014,65 +3196,86 @@ function clientApp() {
     return `<div class="card">
       ${u.cover_url ? `<img src="${esc(u.cover_url)}" alt="" loading="lazy" style="width:100%;height:110px;object-fit:cover;border-radius:8px;margin-bottom:10px">` : ''}
       ${avatarHtml(u.avatar_url, u.name, u.niche, 72)}
-      <h3>${esc(u.name)} <span class="badge">${roleLabel}</span>${u.role === 'koc' && u.accepts_live ? (u.source_label ? ' <span class="badge" style="background:#fef9c3;color:#854d0e">Có hoạt động live (theo kênh)</span>' : ' <span class="badge" style="background:#dcfce7;color:#15803d">🔴 Nhận live</span>') : (u.role === 'koc' && !u.source_label ? ' <span class="badge" style="background:#f3f4f6;color:#6b7280">Không nhận live</span>' : '')}${u.verified ? ' <span class="badge" style="background:#dcfce7;color:#15803d">✓ Đã xác thực</span>' : ''}</h3>
+      <h3>${esc(u.name)} <span class="badge">${roleLabel}</span>${u.role === 'koc' && u.accepts_live ? (u.source_label ? ' <span class="badge" style="background:#fef9c3;color:#854d0e">Có hoạt động live (theo kênh)</span>' : ' <span class="badge" style="background:#dcfce7;color:#15803d">' + icon('radio') + ' Nhận live</span>') : (u.role === 'koc' && !u.source_label ? ' <span class="badge" style="background:#f3f4f6;color:#6b7280">Không nhận live</span>' : '')}${u.verified ? ' <span class="badge" style="background:#dcfce7;color:#15803d">' + icon('check') + ' Đã xác thực</span>' : ''}</h3>
       ${u.source_label ? '<p><span class="badge" style="background:#ffedd5;color:#9a3412">Hồ sơ tham khảo — chưa đăng ký trên BookAff</span></p><p class="muted">Thông tin tổng hợp từ nguồn công khai, chưa xác thực.</p>' : ''}
       ${u.source_url ? `<p><a href="${safeHref(u.source_url)}" target="_blank" rel="noopener">${u.source_label && u.source_label.includes('TikTok') ? 'Xem profile TikTok' : 'Xem bài gốc'}</a></p>` : ''}
-      ${[u.niche ? 'Ngành: ' + u.niche : '', u.niche_secondary ? 'Ngành phụ: ' + u.niche_secondary : '', u.area ? '📍 ' + u.area : '', u.tiktok ? 'TikTok: ' + u.tiktok : ''].filter(Boolean).length ? '<p class="muted">' + esc([u.niche ? 'Ngành: ' + u.niche : '', u.niche_secondary ? 'Ngành phụ: ' + u.niche_secondary : '', u.area ? '📍 ' + u.area : '', u.tiktok ? 'TikTok: ' + u.tiktok : ''].filter(Boolean).join(' · ')) + '</p>' : ''}
-      ${(u.packages && u.packages.length) ? '<div class="pkg-box"><b>Gói dịch vụ</b>' + u.packages.map(pk => `<p>${pkgKind[pk.kind] || '✨'} <b>${esc(pk.title)}</b> — <b style="color:#fe2c55">${fmt(pk.price)}đ</b>${pk.delivery_days ? ' · ' + pk.delivery_days + ' ngày' : ''}${pk.description ? '<br><span class="muted">' + esc(pk.description) + '</span>' : ''}</p>`).join('') + '</div>' : ''}
+      ${[u.niche ? 'Ngành: ' + u.niche : '', u.niche_secondary ? 'Ngành phụ: ' + u.niche_secondary : '', u.area ? u.area : '', u.tiktok ? 'TikTok: ' + u.tiktok : ''].filter(Boolean).length ? '<p class="muted">' + esc([u.niche ? 'Ngành: ' + u.niche : '', u.niche_secondary ? 'Ngành phụ: ' + u.niche_secondary : '', u.area ? u.area : '', u.tiktok ? 'TikTok: ' + u.tiktok : ''].filter(Boolean).join(' · ')) + '</p>' : ''}
+      ${(u.packages && u.packages.length) ? '<div class="pkg-box"><b>Gói dịch vụ</b>' + u.packages.map(pk => `<p>${pkgKind[pk.kind] || ''} <b>${esc(pk.title)}</b> — <b style="color:#fe2c55">${fmt(pk.price)}đ</b>${pk.delivery_days ? ' · ' + pk.delivery_days + ' ngày' : ''}${pk.description ? '<br><span class="muted">' + esc(pk.description) + '</span>' : ''}</p>`).join('') + '</div>' : ''}
       ${[u.followers ? 'Follower: <b>' + fmt(u.followers) + '</b>' : '', u.avg_views ? 'View TB: <b>' + fmt(u.avg_views) + '</b>' : '', u.gmv ? 'GMV: <b>' + fmt(u.gmv) + 'đ</b>' : ''].filter(Boolean).length ? '<p>' + [u.followers ? 'Follower: <b>' + fmt(u.followers) + '</b>' : '', u.avg_views ? 'View TB: <b>' + fmt(u.avg_views) + '</b>' : '', u.gmv ? 'GMV: <b>' + fmt(u.gmv) + 'đ</b>' : ''].filter(Boolean).join(' · ') + (u.stats_self_declared ? ' <span class="badge" style="background:#fef9c3;color:#854d0e">Số liệu tự khai</span>' : '') + '</p>' : ''}
       ${u.role === 'seller' && (u.default_commission || u.default_ads || u.policy_note) ? `<p>Chính sách mặc định${u.default_commission ? ': hoa hồng <b>' + u.default_commission + '%</b>' : ''}${u.default_ads ? ' · ads <b>' + u.default_ads + '%</b>' : ''}${u.policy_note ? '<br><span class="muted">' + esc(u.policy_note) + '</span>' : ''}</p>` : ''}
-      ${u.role === 'koc' && u.performance && (u.performance.confirmed_videos || u.performance.library_videos) ? `<p>📈 Hiệu quả đã xác nhận: <b>${fmt(u.performance.confirmed_videos)} video</b> · <b>${fmt(u.performance.confirmed_orders)} đơn</b> · GMV <b>${fmt(u.performance.confirmed_gmv)}đ</b> · ${fmt(u.performance.confirmed_views)} views</p>` : ''}
-      ${u.role === 'koc' && u.availability && u.availability.length ? `<p>🗓️ Lịch trống nhận live: ${u.availability.slice(0, 4).map(a => '<span class="badge" style="background:#dcfce7;color:#15803d">' + esc(a.date.split('-').reverse().join('/')) + ' · ' + esc(a.slot_label || a.slot) + '</span>').join(' ')}</p>` : ''}
+      ${u.role === 'koc' && u.performance && (u.performance.confirmed_videos || u.performance.library_videos) ? `<p>${icon('trending-up')} Hiệu quả đã xác nhận: <b>${fmt(u.performance.confirmed_videos)} video</b> · <b>${fmt(u.performance.confirmed_orders)} đơn</b> · GMV <b>${fmt(u.performance.confirmed_gmv)}đ</b> · ${fmt(u.performance.confirmed_views)} views</p>` : ''}
+      ${u.role === 'koc' && u.availability && u.availability.length ? `<p>${icon('calendar')} Lịch trống nhận live: ${u.availability.slice(0, 4).map(a => '<span class="badge" style="background:#dcfce7;color:#15803d">' + esc(a.date.split('-').reverse().join('/')) + ' · ' + esc(a.slot_label || a.slot) + '</span>').join(' ')}</p>` : ''}
       ${u.role === 'seller' ? `<p>Sản phẩm đang đăng: <b>${u.product_count || 0}</b></p>` : ''}
       <p>${stars(u.rating)} (${u.feedback_count || 0} feedback)${u.want_again_pct != null ? ' · ' + u.want_again_pct + '% muốn hợp tác lại' : ''}</p>
       <p class="muted">${esc(u.bio || '')}</p>
       ${u.source_label ? (u.has_source_contact
         ? (u.source_contact_visible && u.zalo
-          ? `<p>📞 SĐT/Zalo (tự ghi trong bài gốc): <b>${esc(u.zalo)}</b>
-             <a href="tel:${esc(u.zalo)}"><button class="ghost btn-sm">📞 Gọi</button></a>
-             <button class="ghost btn-sm" onclick="copyText('${esc(u.zalo)}','SĐT/Zalo')">📋 Sao chép</button>
-             <a href="https://zalo.me/${esc(u.zalo)}" target="_blank" rel="noopener"><button class="ghost btn-sm">💬 Zalo</button></a></p>`
-          : '<p class="muted">📞 Có SĐT/Zalo — đăng nhập nhà bán hàng để xem</p>')
-        : '<p class="muted">Chưa có liên hệ trên BookAff</p>') : (u.contact_unlocked && u.zalo ? `<p>Zalo: <b>${esc(u.zalo)}</b></p>` : (me && me.id !== u.id ? `<button class="btn-block" onclick="unlock(${u.id})">🔓 Mở liên hệ (${unlockCost} credit)</button>` : '<p class="muted">Liên hệ Zalo đang ẩn</p>'))}
+          ? `<p>${icon('phone')} SĐT/Zalo (tự ghi trong bài gốc): <b>${esc(u.zalo)}</b>
+             <a href="tel:${esc(u.zalo)}"><button class="ghost btn-sm">${icon('phone')} Gọi</button></a>
+             <button class="ghost btn-sm" onclick="copyText('${esc(u.zalo)}','SĐT/Zalo')">${icon('copy')} Sao chép</button>
+             <a href="https://zalo.me/${esc(u.zalo)}" target="_blank" rel="noopener"><button class="ghost btn-sm">${icon('message-circle')} Zalo</button></a></p>`
+          : '<p class="muted">' + icon('phone') + ' Có SĐT/Zalo — đăng nhập nhà bán hàng để xem</p>')
+        : '<p class="muted">Chưa có liên hệ trên BookAff</p>') : (u.contact_unlocked && u.zalo ? `<p>Zalo: <b>${esc(u.zalo)}</b></p>` : (me && me.id !== u.id ? `<button class="btn-block" onclick="unlock(${u.id})">${icon('lock-open')} Mở liên hệ (${unlockCost} credit)</button>` : '<p class="muted">Liên hệ Zalo đang ẩn</p>'))}
       ${u.role === 'seller' ? `<button class="ghost" onclick="showSeller(${u.id})">Xem hồ sơ & sản phẩm của shop</button>` : ''}
-      <button class="ghost" onclick="quickView('user',${u.id})">👁️ Xem nhanh</button>
-      <button class="ghost" onclick="showFeedbacks(${u.id})">⭐ Xem feedback</button>
-      ${u.role === 'koc' ? `<button class="ghost" onclick="showContents(${u.id})">🎬 Thư viện nội dung</button> <button class="ghost" onclick="toggleCompare(${u.id})">⚖️ So sánh KOC</button>` : ''}
+      <button class="ghost" onclick="quickView('user',${u.id})">${icon('eye')} Xem nhanh</button>
+      <button class="ghost" onclick="showFeedbacks(${u.id})">${icon('star')} Xem feedback</button>
+      ${u.role === 'koc' ? `<button class="ghost" onclick="showContents(${u.id})">${icon('clapperboard')} Thư viện nội dung</button> <button class="ghost" onclick="toggleCompare(${u.id})">${icon('scale')} So sánh KOC</button>` : ''}
       ${favBtn('user', u.id, u.is_favorite)} ${shareBtn('/u/' + u.id, u.name + ' — ' + roleLabel + ' trên BookAff')}
-      ${me && u.connected && me.id !== u.id ? `<button class="btn-block" onclick="openThread(${u.id})">💬 Nhắn tin ngay</button>` : ''}
-      ${me && me.role === 'seller' && u.role === 'koc' && !u.source_label ? `<button class="btn-block" onclick="showInvite(${u.id})">✉️ Mời hợp tác</button><div id="invite-${u.id}"></div>` : ''}
+      ${me && u.connected && me.id !== u.id ? `<button class="btn-block" onclick="openThread(${u.id})">${icon('message-circle')} Nhắn tin ngay</button>` : ''}
+      ${me && me.role === 'seller' && u.role === 'koc' && !u.source_label ? `<button class="btn-block" onclick="showInvite(${u.id})">${icon('mail')} Mời hợp tác</button><div id="invite-${u.id}"></div>` : ''}
       ${me && u.source_label && u.role === 'koc' ? `<button class="ghost" onclick="claimProfile(${u.id})">Đây là kênh của tôi — nhận hồ sơ</button>` : ''}
       ${me && u.contact_unlocked && !u.source_label && me.id !== u.id ? `<button class="ghost btn-sm" onclick="refundRequest(${u.id})">Yêu cầu hoàn credit</button>` : ''}
       ${me && me.id !== u.id ? `<button class="ghost btn-sm" onclick="reportContent('user',${u.id})">Báo cáo</button>` : ''}
       <div id="fb-${u.id}"></div><div id="contents-${u.id}"></div>
     </div>`;
   }
+  const CAT_COLORS = { 'Mỹ phẩm & Làm đẹp': '#C2185B', 'Thời trang': '#7C3AED', 'Gia dụng': '#0F766E', 'Mẹ và bé': '#B45309',
+    'Thực phẩm': '#15803D', 'Công nghệ': '#1D4ED8', 'Thể thao': '#C2410C', 'Phụ kiện': '#9333EA', 'Sức khỏe': '#047857',
+    'Giải trí & Idol live': '#DC2626', 'Khác': '#475569' };
+  function brandThumb(p, brand) {
+    if (p.image_url) return `<img class="p-thumb" src="${esc(p.image_url)}" alt="" loading="lazy" decoding="async">`;
+    if (p.seller_avatar_url) return `<img class="p-thumb" src="${esc(p.seller_avatar_url)}" alt="" loading="lazy" decoding="async">`;
+    const initial = esc(String(brand || p.name || 'B').trim().charAt(0).toUpperCase() || 'B');
+    const bg = CAT_COLORS[canonCat(p.category) || p.category] || CAT_COLORS['Khác'];
+    return `<div class="p-thumb p-thumb-letter" style="background:${bg}" aria-hidden="true">${initial}</div>`;
+  }
   function productCard(p) { qvCache['product' + p.id] = p;
     const brand = String(p.brand_name || '').trim() || (!p.source_label ? String(p.seller_name || '').replace(/^\[Cộng đồng\]\s*/, '').trim() : '');
-    const facts = [];
-    if (p.commission) facts.push('Hoa hồng: <b style="color:#fe2c55">' + p.commission + '%</b>');
-    if (p.free_sample) facts.push('✅ Mẫu miễn phí');
-    if (p.min_followers) facts.push('Follower tối thiểu: <b>' + fmt(p.min_followers) + '</b>');
-    return `<div class="card">
-      ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" style="width:100%;aspect-ratio:16/10;height:auto;object-fit:cover;border-radius:10px;background:#eef0f3">` : ''}
-      <div style="display:flex;gap:12px;align-items:center">${p.image_url ? '' : avatarHtml(p.seller_avatar_url, brand || p.name, p.category, 52)}<h3 style="margin:0">${esc(p.name)} <span class="badge">${esc(p.season_label)}</span></h3></div>
-      ${brand ? `<p>Nhà bán hàng: <b>${esc(brand)}</b></p>` : ''}
-      ${relDate(p.created_at) ? `<p class="muted">🕘 ${relDate(p.created_at)}</p>` : ''}
-      ${facts.length ? `<p style="font-size:16px">${facts.join(' · ')}</p>` : ''}
-      ${p.source_label ? '<p><span class="badge" style="background:#ffedd5;color:#9a3412">Cơ hội cộng đồng — chưa xác thực</span></p>' : ''}
-      ${p.status === 'closed' ? '<p><span class="badge" style="background:#f3f4f6;color:#6b7280">Đã đóng đăng ký</span></p>' : ''}
-      ${p.source_url ? `<a href="${safeHref(p.source_url)}" target="_blank" rel="noopener"><button class="btn-block">Xem bài gốc để liên hệ →</button></a>`
-        : (me && me.role === 'koc' && p.status !== 'closed' ? (p.my_application ? `<p class="badge">Đã đăng ký: ${esc(p.my_application)}</p>` : `<button class="btn-block" onclick="showApplyForm('product',${p.id})">✅ Đăng ký review sản phẩm này</button><div id="apply-product-${p.id}"></div>`)
-          : `<button class="btn-block" onclick="quickView('product',${p.id})">Xem chi tiết</button>`)}
-      <div class="actions">${p.source_url || (me && me.role === 'koc') ? `<button class="ghost" onclick="quickView('product',${p.id})">👁️ Xem chi tiết</button>` : ''}
-      ${favBtn('product', p.id, p.is_favorite)} ${shareBtn('/p/' + p.id, 'Tuyển KOC review: ' + p.name + (p.commission ? ' (hoa hồng ' + p.commission + '%)' : ''))}
-      ${me ? `<button class="ghost btn-sm" onclick="reportContent('product',${p.id})">Báo cáo</button>` : ''}</div>
+    const season = String(p.season_label || '');
+    const badges = [];
+    if (p.commission) badges.push(`<span class="badge badge-comm">${icon('percent')} Hoa hồng ${esc(p.commission)}%</span>`);
+    if (p.free_sample) badges.push(`<span class="badge badge-free">${icon('gift')} Mẫu free</span>`);
+    if (p.min_followers) badges.push(`<span class="badge badge-gray">${icon('users')} ≥${fmt(p.min_followers)} follower</span>`);
+    if (season === 'Tết') badges.push(`<span class="badge badge-tet">${icon('sparkles')} Tết</span>`);
+    else if (season && season !== 'Quanh năm') badges.push(`<span class="badge badge-gray">${esc(season)}</span>`);
+    if (p.status === 'closed') badges.push('<span class="badge badge-gray">Đã đóng đăng ký</span>');
+    if (p.my_application) badges.push(`<span class="badge badge-free">${icon('check')} Đã đăng ký: ${esc(p.my_application)}</span>`);
+    const when = relDate(p.created_at);
+    return `<div class="card p-card">
+      <div class="p-top">
+        ${brandThumb(p, brand)}
+        <div class="p-main">
+          ${brand ? `<div class="p-brand">${esc(brand)}</div>` : ''}
+          <h3 class="p-title">${esc(p.name)}</h3>
+          ${badges.length ? `<div class="p-badges">${badges.join('')}</div>` : ''}
+          ${when ? `<div class="p-when">${icon('clock')} ${esc(when)}</div>` : ''}
+        </div>
+      </div>
+      <div class="p-foot">
+        <span class="p-unverified">${p.source_label ? 'Chưa xác thực' : ''}</span>
+        <span class="p-actions">
+          ${favIconBtn('product', p.id, p.is_favorite)}
+          ${shareIconBtn('/p/' + p.id, 'Tuyển KOC review: ' + p.name + (p.commission ? ' (hoa hồng ' + p.commission + '%)' : ''))}
+          <button class="p-detail" onclick="quickView('product',${p.id})">Xem chi tiết</button>
+        </span>
+      </div>
+      ${me ? `<div class="p-report"><button class="ghost btn-sm" onclick="reportContent('product',${p.id})">Báo cáo</button></div>` : ''}
     </div>`;
   }
   function liveJobCard(j) { qvCache['live_job' + j.id] = j;
     const when = j.live_at ? new Date(j.live_at).toLocaleString('vi-VN') : '';
     return `<div class="card">
-      <h3>🔴 ${esc(j.title)} <span class="badge">${esc(j.category || 'Job Live')}</span>${j.source_label ? ' <span class="badge" style="background:#ffedd5;color:#9a3412">Job cộng đồng — chưa xác thực</span>' : ''}</h3>
+      <h3>${icon('radio')} ${esc(j.title)} <span class="badge">${esc(j.category || 'Job Live')}</span>${j.source_label ? ' <span class="badge" style="background:#ffedd5;color:#9a3412">Job cộng đồng — chưa xác thực</span>' : ''}</h3>
       ${j.source_url ? `<p><a href="${safeHref(j.source_url)}" target="_blank" rel="noopener">Xem bài gốc</a> <span class="muted">— liên hệ nhà tuyển dụng qua bài đăng gốc</span></p>` : ''}
       <div class="seller-box">
         ${avatarHtml(j.seller_avatar_url, j.seller_name, j.seller_niche, 48)}
@@ -3082,8 +3285,8 @@ function clientApp() {
         <button class="ghost" onclick="showSeller(${j.seller_id})">Xem shop</button>
       </div>
       ${j.product_name ? `<p>Sản phẩm live: <b>${esc(j.product_name)}</b></p>` : ''}
-      ${j.live_at ? `<p><span class="badge">${esc(liveCountdown({ live_at_ms: Date.parse(j.live_at) }) || 'Giờ live đã rõ')}</span> <button class="ghost" onclick="downloadIcs(${j.id})">📅 Thêm vào lịch (.ics)</button></p>` : ''}
-      ${[when ? '🕒 ' + when : '', j.duration_min ? 'Thời lượng: ' + j.duration_min + ' phút' : '', j.online ? '🌐 Live online' : '', j.location ? '📍 ' + j.location : '', relDate(j.created_at) ? 'Đăng ' + relDate(j.created_at) : ''].filter(Boolean).length ? '<p>' + esc([when ? '🕒 ' + when : '', j.duration_min ? 'Thời lượng: ' + j.duration_min + ' phút' : '', j.online ? '🌐 Live online' : '', j.location ? '📍 ' + j.location : '', relDate(j.created_at) ? 'Đăng ' + relDate(j.created_at) : ''].filter(Boolean).join(' · ')) + '</p>' : ''}
+      ${j.live_at ? `<p><span class="badge">${esc(liveCountdown({ live_at_ms: Date.parse(j.live_at) }) || 'Giờ live đã rõ')}</span> <button class="ghost" onclick="downloadIcs(${j.id})">${icon('calendar')} Thêm vào lịch (.ics)</button></p>` : ''}
+      ${[when ? '' + when : '', j.duration_min ? 'Thời lượng: ' + j.duration_min + ' phút' : '', j.online ? 'Live online' : '', j.location ? '' + j.location : '', relDate(j.created_at) ? 'Đăng ' + relDate(j.created_at) : ''].filter(Boolean).length ? '<p>' + esc([when ? '' + when : '', j.duration_min ? 'Thời lượng: ' + j.duration_min + ' phút' : '', j.online ? 'Live online' : '', j.location ? '' + j.location : '', relDate(j.created_at) ? 'Đăng ' + relDate(j.created_at) : ''].filter(Boolean).join(' · ')) + '</p>' : ''}
       ${j.fee || j.commission ? `<p style="font-size:16px">${j.fee ? 'Cát-xê: <b style="color:#fe2c55">' + fmt(j.fee) + 'đ</b>' : ''}${j.fee && j.commission ? ' · ' : ''}${j.commission ? 'Hoa hồng live: <b style="color:#2563eb">' + j.commission + '%</b>' : ''}</p>` : ''}
       ${j.min_followers ? `<p>Follower tối thiểu: <b>${fmt(j.min_followers)}</b></p>` : ''}
       ${j.requirements ? `<p>Yêu cầu: ${esc(j.requirements)}</p>` : ''}
@@ -3091,20 +3294,25 @@ function clientApp() {
       <p class="muted">${j.application_count} KOC đã ứng tuyển</p>
       ${j.seller_zalo ? `<p>Zalo nhà bán hàng: <b>${esc(j.seller_zalo)}</b></p>` : ''}
       ${j.status === 'closed' ? '<p><span class="badge" style="background:#f3f4f6;color:#6b7280">Đã đóng ứng tuyển</span></p>' : ''}
-      ${j.source_url ? '' : (me && me.role === 'koc' && j.status !== 'closed' ? (j.my_application ? `<p class="badge">Đã ứng tuyển: ${esc(j.my_application)}</p>` : `<button class="btn-block" onclick="showApplyForm('live',${j.id})">🔴 Ứng tuyển live ngay</button><div id="apply-live-${j.id}"></div>`) : '')}
-      <div class="actions"><button class="ghost" onclick="quickView('live_job',${j.id})">👁️ Xem nhanh</button>
+      ${j.source_url ? '' : (me && me.role === 'koc' && j.status !== 'closed' ? (j.my_application ? `<p class="badge">Đã ứng tuyển: ${esc(j.my_application)}</p>` : `<button class="btn-block" onclick="showApplyForm('live',${j.id})">${icon('radio')} Ứng tuyển live ngay</button><div id="apply-live-${j.id}"></div>`) : '')}
+      <div class="actions"><button class="ghost" onclick="quickView('live_job',${j.id})">${icon('eye')} Xem nhanh</button>
       ${favBtn('live_job', j.id, j.is_favorite)}</div> ${shareBtn('/j/' + j.id, 'Job live: ' + j.title)}
       ${me ? `<button class="ghost btn-sm" onclick="reportContent('live_job',${j.id})">Báo cáo</button>` : ''}
     </div>`;
   }
   window.showApplyForm = (kind, id) => {
-    const el = document.getElementById('apply-' + kind + '-' + id);
+    let el = document.getElementById('apply-' + kind + '-' + id);
+    if (!el) { // the san pham moi khong con cho form inline: mo modal
+      const root = document.getElementById('modal-root'); if (!root) return;
+      root.innerHTML = `<div class="modal-back" onclick="if(event.target===this)closeQuickView()"><div class="modal" role="dialog" aria-modal="true"><h3>Đăng ký hợp tác</h3><div id="apply-${kind}-${id}"></div><button class="ghost btn-block" onclick="closeQuickView()">Đóng</button></div></div>`;
+      el = document.getElementById('apply-' + kind + '-' + id);
+    }
     el.innerHTML = `<form class="form" onsubmit="return doApply(event,'${kind}',${id})">
       <label>Lời nhắn <input name="message" placeholder="Giới thiệu ngắn về kênh của bạn"></label>
       <label>Concept dự kiến <input name="concept" placeholder="Video unbox + test thật 45s / live 2h khung 20h..."></label>
       <label>Báo giá của bạn (đ, để 0 nếu chỉ nhận hoa hồng) <input name="quote_price" type="number" value="0"></label>
       <label>Link video mẫu <input name="sample_link" placeholder="https://www.tiktok.com/@..."></label>
-      <button>🚀 Gửi ứng tuyển</button></form>`;
+      <button>${icon('rocket')} Gửi ứng tuyển</button></form>`;
   };
   window.doApply = (ev, kind, id) => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
     const path = kind === 'product' ? '/api/products/' + id + '/apply' : '/api/live-jobs/' + id + '/apply';
@@ -3115,7 +3323,7 @@ function clientApp() {
                   ...(d.my_live_jobs || []).filter(j => j.status !== 'closed').map(j => `<option value="live:${j.id}">Job live: ${esc(j.title)}</option>`)];
     document.getElementById('invite-' + kocId).innerHTML = opts.length
       ? `<form class="form" onsubmit="return doInvite(event,${kocId})"><label>Mời vào <select name="target">${opts.join('')}</select></label>
-         <label>Lời nhắn <input name="message" placeholder="Shop muốn mời bạn hợp tác..."></label><button>✉️ Gửi lời mời hợp tác</button></form>`
+         <label>Lời nhắn <input name="message" placeholder="Shop muốn mời bạn hợp tác..."></label><button>${icon('mail')} Gửi lời mời hợp tác</button></form>`
       : '<p class="muted">Hãy đăng sản phẩm hoặc job live trước rồi mới mời KOC được.</p>';
   };
   window.doInvite = (ev, kocId) => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
@@ -3127,9 +3335,9 @@ function clientApp() {
 
   // ---------- Dot 8: Vi & Nap tien (VietQR uu tien) ----------
   let walletSel = { package_id: '', method: 'bank' };
-  const orderStatusLabel = st => ({ pending: '⏳ Chờ thanh toán', awaiting_review: '🧾 Đã báo chuyển khoản — chờ duyệt',
-    paid: '✅ Đã thanh toán', failed: '❌ Thất bại', expired: '⌛ Đã hết hạn', cancelled: '🚫 Đã hủy', rejected: '❌ Bị từ chối' }[st] || st);
-  const methodLabel = m => ({ bank: '🏦 VietQR chuyển khoản', momo: '🩷 MoMo', vnpay: '🏧 VNPay', zalopay: '💙 ZaloPay' }[m] || m);
+  const orderStatusLabel = st => ({ pending: icon('hourglass') + ' Chờ thanh toán', awaiting_review: icon('file-text') + ' Đã báo chuyển khoản — chờ duyệt',
+    paid: icon('circle-check') + ' Đã thanh toán', failed: icon('circle-x') + ' Thất bại', expired: icon('hourglass') + ' Đã hết hạn', cancelled: icon('ban') + ' Đã hủy', rejected: icon('circle-x') + ' Bị từ chối' }[st] || st);
+  const methodLabel = m => ({ bank: icon('landmark') + ' VietQR chuyển khoản', momo: icon('wallet') + ' MoMo', vnpay: icon('landmark') + ' VNPay', zalopay: icon('wallet') + ' ZaloPay' }[m] || m);
   window.copyText = async (text, label) => {
     try { await navigator.clipboard.writeText(text); toast('Đã sao chép ' + label + ': ' + text); }
     catch (e) { prompt('Sao chép ' + label + ':', text); }
@@ -3145,23 +3353,23 @@ function clientApp() {
       if (o.bank_configured && o.vietqr_url) {
         h += `<div class="vietqr-box"><img src="${esc(o.vietqr_url)}" alt="Mã VietQR nạp credit BookAff" width="280" height="280">
           <div class="vietqr-info">
-          <p>🏦 Ngân hàng: <b>${esc(o.bank.bank_name || 'VietQR / Napas')}</b></p>
-          <p>Số tài khoản: <b>${esc(o.bank.account_number)}</b> <button class="ghost btn-sm" onclick="copyText('${esc(o.bank.account_number)}','số tài khoản')">📋 Sao chép</button></p>
+          <p>${icon('landmark')} Ngân hàng: <b>${esc(o.bank.bank_name || 'VietQR / Napas')}</b></p>
+          <p>Số tài khoản: <b>${esc(o.bank.account_number)}</b> <button class="ghost btn-sm" onclick="copyText('${esc(o.bank.account_number)}','số tài khoản')">${icon('copy')} Sao chép</button></p>
           <p>Chủ tài khoản: <b>${esc(o.bank.account_name || 'Chưa rõ')}</b></p>
-          <p>Số tiền: <b>${fmt(o.amount_vnd)}đ</b> <button class="ghost btn-sm" onclick="copyText('${o.amount_vnd}','số tiền')">📋 Sao chép</button></p>
-          <p>Nội dung chuyển khoản: <b>${esc(o.transfer_content)}</b> <button class="ghost btn-sm" onclick="copyText('${esc(o.transfer_content)}','nội dung')">📋 Sao chép</button></p>
+          <p>Số tiền: <b>${fmt(o.amount_vnd)}đ</b> <button class="ghost btn-sm" onclick="copyText('${o.amount_vnd}','số tiền')">${icon('copy')} Sao chép</button></p>
+          <p>Nội dung chuyển khoản: <b>${esc(o.transfer_content)}</b> <button class="ghost btn-sm" onclick="copyText('${esc(o.transfer_content)}','nội dung')">${icon('copy')} Sao chép</button></p>
           <p class="muted">Quét QR bằng app ngân hàng — số tiền và nội dung đã điền sẵn. Chuyển đúng nội dung để đối chiếu nhanh.</p>
           </div></div>`;
       } else {
-        h += '<p class="badge badge-amber" style="font-size:15px;padding:10px 16px">⏳ Đang chờ cấu hình tài khoản nhận — chưa chuyển tiền cho tới khi BookAff hiện thông tin tài khoản tại đây.</p>';
+        h += '<p class="badge badge-amber" style="font-size:15px;padding:10px 16px">' + icon('hourglass') + ' Đang chờ cấu hình tài khoản nhận — chưa chuyển tiền cho tới khi BookAff hiện thông tin tài khoản tại đây.</p>';
       }
-      if (o.expires_at && o.status === 'pending') h += `<p>⌛ Đơn hết hạn sau: <b class="order-countdown" data-expires="${esc(o.expires_at)}">đang tính...</b></p>`;
-      if (o.status === 'pending') h += `<button class="btn-xl btn-block" onclick="walletOrderAction(${o.id},'transferred')">✅ Tôi đã chuyển khoản</button>`;
+      if (o.expires_at && o.status === 'pending') h += `<p>${icon('hourglass')} Đơn hết hạn sau: <b class="order-countdown" data-expires="${esc(o.expires_at)}">đang tính...</b></p>`;
+      if (o.status === 'pending') h += `<button class="btn-xl btn-block" onclick="walletOrderAction(${o.id},'transferred')">${icon('circle-check')} Tôi đã chuyển khoản</button>`;
       if (o.status === 'awaiting_review') h += '<p class="muted">Quản trị viên sẽ đối chiếu sao kê và cộng credit. Bạn nhận thông báo ngay khi xong.</p>';
     }
-    if (payUrl) h += `<a href="${esc(payUrl)}"><button class="btn-xl btn-block">👉 Mở cổng thanh toán để trả ${fmt(o.amount_vnd)}đ</button></a>`;
+    if (payUrl) h += `<a href="${esc(payUrl)}"><button class="btn-xl btn-block">${icon('arrow-right')} Mở cổng thanh toán để trả ${fmt(o.amount_vnd)}đ</button></a>`;
     if (['pending','awaiting_review'].includes(o.status))
-      h += `<div class="actions"><button class="ghost" onclick="walletOrderAction(${o.id},'check')">🔄 Kiểm tra trạng thái</button>
+      h += `<div class="actions"><button class="ghost" onclick="walletOrderAction(${o.id},'check')">${icon('refresh-cw')} Kiểm tra trạng thái</button>
         <button class="ghost btn-sm" onclick="walletOrderAction(${o.id},'cancel')">Hủy đơn</button></div>`;
     return h + '</div>';
   }
@@ -3213,37 +3421,37 @@ function clientApp() {
     return false;
   };
   function quickActionsHtml(inDashboard) {
-    const qa = (ico, title, sub, fn) => `<button class="qa-card" onclick="${fn}"><span class="qa-ico">${ico}</span><span>${title}<small>${sub}</small></span></button>`;
+    const qa = (ico, title, sub, fn) => `<button class="qa-card" onclick="${fn}"><span class="qa-ico">${icon(ico)}</span><span>${title}<small>${sub}</small></span></button>`;
     let items = [];
     if (!me && effRole() === 'seller') items = [
-      qa('🎬', 'Tìm KOC', 'KOC nổi bật & nhận live', "setTab('koc')"),
-      qa('➕', 'Đăng sản phẩm', 'Đăng ký nhà bán, hiện ngay', "showAuth('register','seller')"),
-      qa('🔴', 'Đăng job live', 'Tuyển host livestream', "showAuth('register','seller')"),
-      qa('🚀', 'Đăng ký nhà bán hàng', 'Tặng 10 credit', "showAuth('register','seller')"),
+      qa('users', 'Tìm KOC', 'KOC nổi bật & nhận live', "setTab('koc')"),
+      qa('shopping-bag', 'Đăng sản phẩm', 'Đăng ký nhà bán, hiện ngay', "showAuth('register','seller')"),
+      qa('radio', 'Đăng job live', 'Tuyển host livestream', "showAuth('register','seller')"),
+      qa('store', 'Đăng ký nhà bán hàng', 'Tặng 10 credit', "showAuth('register','seller')"),
     ];
     else if (!me && effRole() === 'koc') items = [
-      qa('🛍️', 'Tìm sản phẩm', 'Hoa hồng cao, mẫu miễn phí', "setTab('products')"),
-      qa('🔴', 'Nhận job live', 'Ca live đang tuyển host', "setTab('live')"),
-      qa('👤', 'Hồ sơ của tôi', 'Đăng ký KOC để ứng tuyển', "showAuth('register','koc')"),
-      qa('🚀', 'Đăng ký KOC', 'Tặng 10 credit', "showAuth('register','koc')"),
+      qa('percent', 'Tìm sản phẩm', 'Hoa hồng cao, mẫu miễn phí', "setTab('products')"),
+      qa('radio', 'Nhận job live', 'Ca live đang tuyển host', "setTab('live')"),
+      qa('user', 'Hồ sơ của tôi', 'Đăng ký KOC để ứng tuyển', "showAuth('register','koc')"),
+      qa('user-plus', 'Đăng ký KOC', 'Tặng 10 credit', "showAuth('register','koc')"),
     ];
     else if (!me) items = [
-      qa('🎬', 'Tìm KOC', 'Xem hồ sơ KOC bán hàng', "setTab('koc')"),
-      qa('🔴', 'Xem job live', 'Việc livestream đang tuyển', "setTab('live')"),
-      qa('🛍️', 'Cơ hội hợp tác', 'Sản phẩm đang tuyển KOC', "setTab('products')"),
-      qa('🚀', 'Đăng ký miễn phí', 'Tặng 10 credit', "showAuth('register')"),
+      qa('users', 'Tìm KOC', 'Xem hồ sơ KOC bán hàng', "setTab('koc')"),
+      qa('radio', 'Xem job live', 'Việc livestream đang tuyển', "setTab('live')"),
+      qa('gift', 'Cơ hội hợp tác', 'Sản phẩm đang tuyển KOC', "setTab('products')"),
+      qa('user-plus', 'Đăng ký miễn phí', 'Tặng 10 credit', "showAuth('register')"),
     ];
     else if (me.role === 'seller') items = [
-      qa('➕', 'Đăng sản phẩm', 'Tuyển KOC review', "goPost('product')"),
-      qa('🔴', 'Đăng job live', 'Tuyển host livestream', "goPost('live')"),
-      qa('🎬', 'Tìm KOC', 'Lọc theo ngành, follower', "setTab('koc')"),
-      qa('💬', 'Tin nhắn', 'Trao đổi với đối tác', "setTab('messages')"),
+      qa('shopping-bag', 'Đăng sản phẩm', 'Tuyển KOC review', "goPost('product')"),
+      qa('radio', 'Đăng job live', 'Tuyển host livestream', "goPost('live')"),
+      qa('users', 'Tìm KOC', 'Lọc theo ngành, follower', "setTab('koc')"),
+      qa('message-circle', 'Tin nhắn', 'Trao đổi với đối tác', "setTab('messages')"),
     ];
     else items = [
-      qa('🛍️', 'Tìm sản phẩm', 'Đăng ký review nhận hoa hồng', "setTab('products')"),
-      qa('🔴', 'Ứng tuyển job live', 'Ca live đang tuyển host', "setTab('live')"),
-      qa('🗓️', 'Lịch trống của tôi', 'Đánh dấu ngày nhận live', "setTab('dashboard')"),
-      qa('💬', 'Tin nhắn', 'Trao đổi với nhà bán hàng', "setTab('messages')"),
+      qa('percent', 'Tìm sản phẩm', 'Đăng ký review nhận hoa hồng', "setTab('products')"),
+      qa('radio', 'Ứng tuyển job live', 'Ca live đang tuyển host', "setTab('live')"),
+      qa('calendar', 'Lịch trống của tôi', 'Đánh dấu ngày nhận live', "setTab('dashboard')"),
+      qa('message-circle', 'Tin nhắn', 'Trao đổi với nhà bán hàng', "setTab('messages')"),
     ];
     return inDashboard ? '<div class="quick-grid" style="margin-bottom:16px">' + items.join('') + '</div>' : items.join('');
   }
@@ -3258,26 +3466,26 @@ function clientApp() {
     document.body.classList.toggle('role-koc', effRole() === 'koc');
     const hero = document.getElementById('hero-actions');
     if (hero) hero.innerHTML = !me && effRole() === 'seller'
-      ? `<button class="btn-xl btn-hero-koc" onclick="setTab('koc')">🎬 Tìm KOC cho shop</button>
-         <button class="btn-xl btn-hero-seller" onclick="showAuth('register','seller')">➕ Đăng sản phẩm tuyển KOC</button>`
+      ? `<button class="btn-xl btn-hero-koc" onclick="setTab('koc')">${icon('clapperboard')} Tìm KOC cho shop</button>
+         <button class="btn-xl btn-hero-seller" onclick="showAuth('register','seller')">${icon('plus')} Đăng sản phẩm tuyển KOC</button>`
       : !me && effRole() === 'koc'
-      ? `<button class="btn-xl btn-hero-koc" onclick="setTab('products')">🛍️ Tìm sản phẩm hoa hồng cao</button>
-         <button class="btn-xl btn-hero-seller" onclick="setTab('live')">🔴 Nhận job live</button>`
+      ? `<button class="btn-xl btn-hero-koc" onclick="setTab('products')">${icon('shopping-bag')} Tìm sản phẩm hoa hồng cao</button>
+         <button class="btn-xl btn-hero-seller" onclick="setTab('live')">${icon('radio')} Nhận job live</button>`
       : !me
-      ? `<button class="btn-xl btn-hero-koc" onclick="showAuth('register','koc')">🎬 Tôi là KOC — nhận việc review & live</button>
-         <button class="btn-xl btn-hero-seller" onclick="showAuth('register','seller')">🛍️ Tôi là nhà bán hàng — tuyển KOC</button>`
+      ? `<button class="btn-xl btn-hero-koc" onclick="showAuth('register','koc')">${icon('clapperboard')} Tôi là KOC — nhận việc review & live</button>
+         <button class="btn-xl btn-hero-seller" onclick="showAuth('register','seller')">${icon('shopping-bag')} Tôi là nhà bán hàng — tuyển KOC</button>`
       : (me.role === 'seller'
-        ? `<button class="btn-xl btn-hero-koc" onclick="goPost('product')">➕ Đăng sản phẩm tuyển KOC</button>
-           <button class="btn-xl btn-hero-seller" onclick="goPost('live')">🔴 Đăng job live</button>`
-        : `<button class="btn-xl btn-hero-koc" onclick="setTab('products')">🛍️ Tìm sản phẩm để review</button>
-           <button class="btn-xl btn-hero-seller" onclick="setTab('live')">🔴 Ứng tuyển job live</button>`);
+        ? `<button class="btn-xl btn-hero-koc" onclick="goPost('product')">${icon('plus')} Đăng sản phẩm tuyển KOC</button>
+           <button class="btn-xl btn-hero-seller" onclick="goPost('live')">${icon('radio')} Đăng job live</button>`
+        : `<button class="btn-xl btn-hero-koc" onclick="setTab('products')">${icon('shopping-bag')} Tìm sản phẩm để review</button>
+           <button class="btn-xl btn-hero-seller" onclick="setTab('live')">${icon('radio')} Ứng tuyển job live</button>`);
     const qa = document.getElementById('quick-actions');
     if (qa) qa.innerHTML = quickActionsHtml(false);
     const fab = document.getElementById('fab');
     if (fab) fab.innerHTML = me && me.role === 'seller'
-      ? `<div id="fab-menu"><button onclick="goPost('product')">➕ Đăng sản phẩm</button><button onclick="goPost('live')">🔴 Đăng job live</button></div>
-         <button id="fab-main" onclick="toggleFab()">➕ Đăng tin nhanh</button>`
-      : (me && me.role === 'koc' ? `<button id="fab-main" onclick="setTab('live')">🔴 Tìm job live</button>` : '');
+      ? `<div id="fab-menu"><button onclick="goPost('product')">${icon('plus')} Đăng sản phẩm</button><button onclick="goPost('live')">${icon('radio')} Đăng job live</button></div>
+         <button id="fab-main" onclick="toggleFab()">${icon('plus')} Đăng tin nhanh</button>`
+      : (me && me.role === 'koc' ? `<button id="fab-main" onclick="setTab('live')">${icon('radio')} Tìm job live</button>` : '');
     document.body.classList.toggle('has-fab', !!(fab && fab.innerHTML));
   }
   window.quickProductChip = kind => {
@@ -3310,38 +3518,41 @@ function clientApp() {
     if (type === 'user') {
       title = esc(x.name);
       body = `<p><span class="badge">${x.role === 'koc' ? 'KOC' : 'Nhà bán hàng'}</span>${x.accepts_live ? ' <span class="badge">' + esc(liveLabel(x)) + '</span>' : ''}${x.source_label ? ' <span class="badge">Hồ sơ tham khảo — chưa đăng ký trên BookAff</span>' : ''}</p>
-        <p class="muted">${esc(x.niche || '')}${x.area ? ' · 📍 ' + esc(x.area) : ''}${x.tiktok ? ' · TikTok ' + esc(x.tiktok) : ''}</p>
+        <p class="muted">${esc(x.niche || '')}${x.area ? '· ' + esc(x.area) : ''}${x.tiktok ? ' · TikTok ' + esc(x.tiktok) : ''}</p>
         <p>Follower: <b>${fmt(x.followers)}</b> · View TB: <b>${fmt(x.avg_views)}</b> · GMV: <b>${fmt(x.gmv)}đ</b></p>
         <p>${stars(x.rating)} (${x.feedback_count || 0} feedback)</p>
         ${x.bio ? '<p>' + esc(x.bio) + '</p>' : ''}
         ${x.source_label ? '<p class="muted">Hồ sơ tham khảo tổng hợp từ nguồn công khai, chưa xác thực.</p>' : ''}`;
-      cta = `<a href="/u/${x.id}" target="_blank" rel="noopener"><button class="btn-xl btn-block">Mở trang hồ sơ đầy đủ →</button></a>`;
+      cta = `<a href="/u/${x.id}" target="_blank" rel="noopener"><button class="btn-xl btn-block">Mở trang hồ sơ đầy đủ ${icon('arrow-right')}</button></a>`;
     } else if (type === 'product') {
       title = esc(x.name);
       body = `<p><span class="badge">${esc(x.season_label || '')}</span> <span class="muted">${esc(x.category || '')}</span></p>
         ${x.commission || x.ads_percent ? `<p style="font-size:18px">${x.commission ? 'Hoa hồng: <b style="color:#fe2c55">' + x.commission + '%</b>' : ''}${x.commission && x.ads_percent ? ' · ' : ''}${x.ads_percent ? 'Ads: <b style="color:#2563eb">' + x.ads_percent + '%</b>' : ''}</p>` : ''}
-        <p>Nhà bán hàng: <b>${esc(x.brand_name || x.seller_name || '')}</b>${x.free_sample ? ' · ✅ Mẫu miễn phí' : ''}${x.spark ? ' · ✅ Spark Ads' : ''}</p>
+        <p>Nhà bán hàng: <b>${esc(x.brand_name || x.seller_name || '')}</b>${x.free_sample ? '· Mẫu miễn phí' : ''}${x.spark ? '· Spark Ads' : ''}</p>
         ${x.requirements ? '<p>Yêu cầu: ' + esc(x.requirements) + '</p>' : ''}
         ${x.description ? '<p class="muted">' + esc(x.description) + '</p>' : ''}` + calcHtml(x, 'qvcalc');
-      cta = x.source_url
-        ? `<a href="${safeHref(x.source_url)}" target="_blank" rel="noopener"><button class="btn-xl btn-block">Xem bài gốc để liên hệ →</button></a>`
-        : `<a href="/p/${x.id}" target="_blank" rel="noopener"><button class="btn-xl btn-block">Mở trang sản phẩm đầy đủ →</button></a>`;
+      cta = (me && me.role === 'koc' && x.status !== 'closed' && !x.source_url && !x.my_application
+          ? `<button class="btn-xl btn-block" onclick="closeQuickView();showApplyForm('product',${x.id});var el=document.getElementById('apply-product-${x.id}');if(el)el.scrollIntoView({behavior:'smooth',block:'center'})">${icon('check')} Đăng ký review sản phẩm này</button>` : '')
+        + (x.my_application ? `<p><span class="badge badge-free">${icon('check')} Đã đăng ký: ${esc(x.my_application)}</span></p>` : '')
+        + (x.source_url
+          ? `<a href="${safeHref(x.source_url)}" target="_blank" rel="noopener"><button class="btn-xl btn-block">Xem bài gốc để liên hệ ${icon('arrow-right')}</button></a>`
+          : `<a href="/p/${x.id}" target="_blank" rel="noopener"><button class="btn-xl btn-block">Mở trang sản phẩm đầy đủ ${icon('arrow-right')}</button></a>`);
     } else {
-      title = '🔴 ' + esc(x.title);
+      title = '' + esc(x.title);
       body = `<p><span class="badge">${esc(x.category || 'Job Live')}</span></p>
-        <p>Nhà bán hàng: <b>${esc(x.seller_name || '')}</b>${x.location ? ' · 📍 ' + esc(x.location) : ''}${x.online ? ' · 🌐 Online' : ''}</p>
+        <p>Nhà bán hàng: <b>${esc(x.seller_name || '')}</b>${x.location ? '· ' + esc(x.location) : ''}${x.online ? '· Online' : ''}</p>
         ${x.fee || x.commission ? '<p style="font-size:18px">' + (x.fee ? 'Cát-xê: <b style="color:#fe2c55">' + fmt(x.fee) + 'đ</b>' : '') + (x.commission ? ' · Hoa hồng live: <b style="color:#2563eb">' + x.commission + '%</b>' : '') + '</p>' : ''}
         ${x.requirements ? '<p>Yêu cầu: ' + esc(x.requirements) + '</p>' : ''}
         ${x.description ? '<p class="muted">' + esc(x.description) + '</p>' : ''}`;
       cta = x.source_url
-        ? `<a href="${safeHref(x.source_url)}" target="_blank" rel="noopener"><button class="btn-xl btn-block">Xem bài gốc để liên hệ →</button></a>`
-        : `<a href="/j/${x.id}" target="_blank" rel="noopener"><button class="btn-xl btn-block">Mở trang job live đầy đủ →</button></a>`;
+        ? `<a href="${safeHref(x.source_url)}" target="_blank" rel="noopener"><button class="btn-xl btn-block">Xem bài gốc để liên hệ ${icon('arrow-right')}</button></a>`
+        : `<a href="/j/${x.id}" target="_blank" rel="noopener"><button class="btn-xl btn-block">Mở trang job live đầy đủ ${icon('arrow-right')}</button></a>`;
     }
     const modalRoot = document.getElementById('modal-root'); if (!modalRoot) return;
     modalRoot.innerHTML =
       `<div class="modal-back" onclick="if(event.target===this)closeQuickView()"><div class="modal" role="dialog" aria-modal="true">
         <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><h3>${title}</h3>
-        <button class="ghost btn-sm" onclick="closeQuickView()" aria-label="Đóng">✕ Đóng</button></div>
+        <button class="ghost btn-sm" onclick="closeQuickView()" aria-label="Đóng">${icon('x')} Đóng</button></div>
         ${body}${cta}
         <button class="ghost btn-block" onclick="closeQuickView()">Quay lại danh sách</button>
       </div></div>`;
@@ -3366,13 +3577,13 @@ function clientApp() {
   async function render() {
     const head = $('#head-actions');
     head.innerHTML = me
-      ? `${me.role === 'seller' ? '<button class="btn-xl" onclick="goPost(\'product\')">➕ Đăng sản phẩm</button>' : ''}
+      ? `${me.role === 'seller' ? '<button class="btn-xl" onclick="goPost(\'product\')">' + icon('plus') + ' Đăng sản phẩm</button>' : ''}
          <span>${esc(me.name)} (${me.role === 'seller' ? 'Nhà bán hàng' : 'KOC'})</span>
-         <button class="ghost" onclick="setTab('wallet')">🪙 <b>${fmt(me.credits)} credit</b></button>
-         <button class="btn-xl" onclick="setTab('wallet')">💳 Nạp tiền</button>
-         <button class="ghost" onclick="showProfile()">👤 Hồ sơ của tôi</button>
+         <button class="ghost" onclick="setTab('wallet')">${icon('coins')} <b>${fmt(me.credits)} credit</b></button>
+         <button class="btn-xl" onclick="setTab('wallet')">${icon('wallet')} Nạp tiền</button>
+         <button class="ghost" onclick="showProfile()">${icon('user')} Hồ sơ của tôi</button>
          <button class="ghost btn-sm" onclick="logout()">Đăng xuất</button>`
-      : `<button class="ghost" onclick="showRolePicker()">🔀 Đổi vai trò</button> <button class="ghost" onclick="showAuth('login')">Đăng nhập</button> <button class="btn-xl" onclick="showAuth('register')">🚀 Đăng ký miễn phí</button>`;
+      : `<button class="ghost" onclick="showRolePicker()">${icon('shuffle')} Đổi vai trò</button> <button class="ghost" onclick="showAuth('login')">Đăng nhập</button> <button class="btn-xl" onclick="showAuth('register')">${icon('rocket')} Đăng ký miễn phí</button>`;
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     updateChrome();
     const adminNav = document.getElementById('admin-nav');
@@ -3383,7 +3594,7 @@ function clientApp() {
     const curated = document.getElementById('home-curated');
     if (curated) curated.style.display = tab === 'products' ? '' : 'none';
     syncThemeBtn();
-    if (['products','koc','sellers','live'].includes(tab)) main.innerHTML = skeletonHtml(6);
+    if (['products','koc','sellers','live'].includes(tab)) main.innerHTML = skeletonHtml(6, tab);
     try {
       if (tab === 'products') {
         const qs = new URLSearchParams(); if (seasonFilter) qs.set('season', seasonFilter); if (categoryFilter) qs.set('category', categoryFilter);
@@ -3406,26 +3617,26 @@ function clientApp() {
               <option value="commission" ${productSort === 'commission' ? 'selected' : ''}>Hoa hồng cao</option>
               <option value="ads" ${productSort === 'ads' ? 'selected' : ''}>% Ads cao</option>
               <option value="sold" ${productSort === 'sold' ? 'selected' : ''}>Đã bán nhiều</option>
-              <option value="price_asc" ${productSort === 'price_asc' ? 'selected' : ''}>Giá thấp → cao</option>
-              <option value="price_desc" ${productSort === 'price_desc' ? 'selected' : ''}>Giá cao → thấp</option>
+              <option value="price_asc" ${productSort === 'price_asc' ? 'selected' : ''}>Giá thấp ${icon('arrow-right')} cao</option>
+              <option value="price_desc" ${productSort === 'price_desc' ? 'selected' : ''}>Giá cao ${icon('arrow-right')} thấp</option>
             </select><button>Tìm / Lọc</button>
           </form>
-          ${me ? '<button class="ghost" onclick="saveCurrentSearch()">💾 Lưu tìm kiếm này</button>' : ''}
+          ${me ? '<button class="ghost" onclick="saveCurrentSearch()">' + icon('save') + ' Lưu tìm kiếm này</button>' : ''}
           <div class="chip-row">
-            <button class="chip" onclick="quickProductChip('comm10')">💰 Hoa hồng từ 10%</button>
-            <button class="chip" onclick="quickProductChip('free')">🎁 Có mẫu miễn phí</button>
-            <button class="chip" onclick="quickProductChip('winter')">❄️ Mùa đông</button>
-            <button class="chip" onclick="quickProductChip('summer')">☀️ Mùa hè</button>
-            <button class="chip" onclick="quickProductChip('reset')">↺ Bỏ lọc nhanh</button>
+            <button class="chip" onclick="quickProductChip('comm10')">${icon('banknote')} Hoa hồng từ 10%</button>
+            <button class="chip" onclick="quickProductChip('free')">${icon('gift')} Có mẫu miễn phí</button>
+            <button class="chip" onclick="quickProductChip('winter')">${icon('snowflake')} Mùa đông</button>
+            <button class="chip" onclick="quickProductChip('summer')">${icon('sun')} Mùa hè</button>
+            <button class="chip" onclick="quickProductChip('reset')">${icon('rotate-ccw')} Bỏ lọc nhanh</button>
           </div>
-          ${me && me.role === 'seller' ? '<button class="btn-xl btn-block" onclick="showProductForm()">➕ Đăng sản phẩm tuyển KOC — hiện ngay, không chờ duyệt</button><div id="product-form"></div>' : (!me ? '<button class="btn-xl btn-block" onclick="showAuth(\'register\',\'seller\')">🛍️ Tôi là nhà bán hàng — đăng sản phẩm tuyển KOC</button>' : '')}
-          <div class="grid" id="list-grid">${data.products.map(productCard).join('') || '<div class="card empty-state"><div class="empty-ico">🛍️</div><h3>Chưa có sản phẩm nào</h3><p class="muted">Nhà bán hàng hãy đăng sản phẩm đầu tiên kèm % hoa hồng và % ads để KOC đăng ký review.</p>' + (me ? '' : '<button onclick="showAuth(\'register\',\'seller\')">Đăng ký nhà bán hàng</button>') + '</div>'}</div>
+          ${me && me.role === 'seller' ? '<button class="btn-xl btn-block" onclick="showProductForm()">' + icon('plus') + ' Đăng sản phẩm tuyển KOC — hiện ngay, không chờ duyệt</button><div id="product-form"></div>' : (!me ? '<button class="btn-xl btn-block" onclick="showAuth(\'register\',\'seller\')">' + icon('shopping-bag') + ' Tôi là nhà bán hàng — đăng sản phẩm tuyển KOC</button>' : '')}
+          <div class="grid grid-products" id="list-grid">${data.products.map(productCard).join('') || '<div class="card empty-state"><div class="empty-ico">' + icon('shopping-bag') + '</div><h3>Chưa có sản phẩm nào</h3><p class="muted">Nhà bán hàng hãy đăng sản phẩm đầu tiên kèm % hoa hồng và % ads để KOC đăng ký review.</p>' + (me ? '' : '<button onclick="showAuth(\'register\',\'seller\')">Đăng ký nhà bán hàng</button>') + '</div>'}</div>
           ${loadMoreHtml('products', data, data.products.length)}`;
       } else if (tab === 'live') {
         const qs = new URLSearchParams(); if (liveCategoryFilter) qs.set('category', liveCategoryFilter);
         if (liveQ) qs.set('q', liveQ); if (liveSort) qs.set('sort', liveSort); if (liveOnline !== '') qs.set('online', liveOnline);
         const data = await api('/api/live-jobs?' + qs);
-        main.innerHTML = `<h2>🔴 Job Live</h2>
+        main.innerHTML = `<h2>${icon('radio')} Job Live</h2>
           <p class="muted">Nhà bán hàng đăng job livestream, KOC nhận live ứng tuyển. Duyệt xong hai bên hợp tác và feedback 2 chiều như sản phẩm.</p>
           <div class="filters"><select onchange="setLiveCategory(this.value)"><option value="">Tất cả ngành</option>
           ${data.categories.map(c => `<option ${liveCategoryFilter === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
@@ -3440,15 +3651,15 @@ function clientApp() {
               <option value="newest" ${liveSort === 'newest' ? 'selected' : ''}>Mới nhất</option></select>
             <button>Tìm / Lọc</button>
           </form>
-          ${me ? '<button class="ghost" onclick="saveCurrentSearch()">💾 Lưu tìm kiếm này</button>' : ''}
+          ${me ? '<button class="ghost" onclick="saveCurrentSearch()">' + icon('save') + ' Lưu tìm kiếm này</button>' : ''}
           <div class="chip-row">
-            <button class="chip" onclick="quickLiveChip('online')">🌐 Live online tại nhà</button>
-            <button class="chip" onclick="quickLiveChip('shop')">📍 Live tại shop</button>
-            <button class="chip" onclick="quickLiveChip('fee')">💸 Cát-xê cao nhất</button>
-            <button class="chip" onclick="quickLiveChip('reset')">↺ Bỏ lọc nhanh</button>
+            <button class="chip" onclick="quickLiveChip('online')">${icon('globe')} Live online tại nhà</button>
+            <button class="chip" onclick="quickLiveChip('shop')">${icon('map-pin')} Live tại shop</button>
+            <button class="chip" onclick="quickLiveChip('fee')">${icon('banknote')} Cát-xê cao nhất</button>
+            <button class="chip" onclick="quickLiveChip('reset')">${icon('rotate-ccw')} Bỏ lọc nhanh</button>
           </div>
-          ${me && me.role === 'seller' ? '<button class="btn-xl btn-block" onclick="showLiveForm()">🔴 Đăng job live tuyển host</button><div id="live-form"></div>' : ''}
-          <div class="grid" id="list-grid">${data.jobs.map(liveJobCard).join('') || '<div class="card empty-state"><div class="empty-ico">🔴</div><h3>Chưa có job live nào</h3><p class="muted">Nhà bán hàng hãy đăng job live đầu tiên để tuyển host.</p></div>'}</div>
+          ${me && me.role === 'seller' ? '<button class="btn-xl btn-block" onclick="showLiveForm()">' + icon('radio') + ' Đăng job live tuyển host</button><div id="live-form"></div>' : ''}
+          <div class="grid" id="list-grid">${data.jobs.map(liveJobCard).join('') || '<div class="card empty-state"><div class="empty-ico">' + icon('radio') + '</div><h3>Chưa có job live nào</h3><p class="muted">Nhà bán hàng hãy đăng job live đầu tiên để tuyển host.</p></div>'}</div>
           ${loadMoreHtml('live', data, data.jobs.length)}`;
       } else if (tab === 'koc' || tab === 'sellers') {
         const role = tab === 'koc' ? 'koc' : 'seller';
@@ -3461,7 +3672,7 @@ function clientApp() {
         main.innerHTML = `<h2>${role === 'koc' ? 'KOC' : 'Nhà bán hàng'} (${data.total ?? data.users.length})</h2>
           ${role === 'koc' ? `<div class="filters">
             <button class="${!liveFilter ? 'active' : ''}" onclick="setLiveFilter(false)">Tất cả KOC</button>
-            <button class="${liveFilter ? 'active' : ''}" onclick="setLiveFilter(true)">🔴 Chỉ KOC nhận live</button></div>` : ''}
+            <button class="${liveFilter ? 'active' : ''}" onclick="setLiveFilter(true)">${icon('radio')} Chỉ KOC nhận live</button></div>` : ''}
           <form class="filters" onsubmit="return setUserSearch(event)">
             <input name="q" placeholder="Tìm tên/TikTok/ngành..." value="${esc(userQ)}">
             <select name="niche"><option value="">Tất cả ngành</option>
@@ -3476,43 +3687,43 @@ function clientApp() {
               <option value="performance" ${userSort === 'performance' ? 'selected' : ''}>Hiệu quả đã xác nhận</option></select>
             <button>Tìm / Lọc</button>
           </form>
-          ${me ? '<button class="ghost" onclick="saveCurrentSearch()">💾 Lưu tìm kiếm này</button> ' : ''}${role === 'koc' ? `<button class="ghost" onclick="showCompare()">⚖️ So sánh KOC đã chọn (${compareList().length}/3)</button><div class="chip-row">
-            <button class="chip" onclick="quickKocChip('live')">🔴 Nhận live</button>
-            <button class="chip" onclick="quickKocChip('f100k')">👥 Follower từ 100K</button>
-            <button class="chip" onclick="quickKocChip('f1m')">🌟 Follower từ 1 triệu</button>
-            <button class="chip" onclick="quickKocChip('perf')">📈 Hiệu quả đã xác nhận</button>
-            <button class="chip" onclick="quickKocChip('reset')">↺ Bỏ lọc nhanh</button>
+          ${me ? '<button class="ghost" onclick="saveCurrentSearch()">' + icon('save') + ' Lưu tìm kiếm này</button> ' : ''}${role === 'koc' ? `<button class="ghost" onclick="showCompare()">${icon('scale')} So sánh KOC đã chọn (${compareList().length}/3)</button><div class="chip-row">
+            <button class="chip" onclick="quickKocChip('live')">${icon('radio')} Nhận live</button>
+            <button class="chip" onclick="quickKocChip('f100k')">${icon('users')} Follower từ 100K</button>
+            <button class="chip" onclick="quickKocChip('f1m')">${icon('star')} Follower từ 1 triệu</button>
+            <button class="chip" onclick="quickKocChip('perf')">${icon('trending-up')} Hiệu quả đã xác nhận</button>
+            <button class="chip" onclick="quickKocChip('reset')">${icon('rotate-ccw')} Bỏ lọc nhanh</button>
           </div>` : ''}
-          <div class="grid" id="list-grid">${data.users.map(userCard).join('') || '<div class="card empty-state"><div class="empty-ico">🔍</div><h3>Chưa có hồ sơ phù hợp</h3><p class="muted">Thử bỏ bớt bộ lọc, hoặc đăng ký tài khoản để xuất hiện tại đây.</p>' + (me ? '' : '<button onclick="showAuth(\'register\')">Đăng ký ngay</button>') + '</div>'}</div>
+          <div class="grid" id="list-grid">${data.users.map(userCard).join('') || '<div class="card empty-state"><div class="empty-ico">' + icon('search') + '</div><h3>Chưa có hồ sơ phù hợp</h3><p class="muted">Thử bỏ bớt bộ lọc, hoặc đăng ký tài khoản để xuất hiện tại đây.</p>' + (me ? '' : '<button onclick="showAuth(\'register\')">Đăng ký ngay</button>') + '</div>'}</div>
           ${loadMoreHtml('users', data, data.users.length)}`;
       } else if (tab === 'dashboard') {
         if (!me) { main.innerHTML = '<p>Hãy đăng nhập để xem khu vực của bạn.</p>'; return; }
         const d = await api('/api/dashboard');
         let html = '<h2>Khu vực của tôi</h2>' + quickActionsHtml(true);
-        if (!me.is_admin) html += `<div class="card"><h4>🛡️ Kích hoạt quản trị (chỉ chủ BookAff)</h4>
+        if (!me.is_admin) html += `<div class="card"><h4>${icon('shield')} Kích hoạt quản trị (chỉ chủ BookAff)</h4>
           <p class="muted">Nếu bạn là chủ BookAff, nhập mã kích hoạt admin dùng 1 lần để mở tab Quản trị (duyệt nhận hồ sơ, hoàn credit, báo cáo, badge xác thực).</p>
           <form class="filters" onsubmit="return activateAdmin(event)"><input name="code" placeholder="Mã kích hoạt admin" autocomplete="off"><button>Kích hoạt admin</button></form></div>`;
-        else html += '<div class="card"><h4>🛡️ Bạn là quản trị viên</h4><button onclick="setTab(\'admin\')">Mở tab Quản trị</button></div>';
+        else html += '<div class="card"><h4>' + icon('shield') + ' Bạn là quản trị viên</h4><button onclick="setTab(\'admin\')">Mở tab Quản trị</button></div>';
         if (d.stats) html += `<div class="grid">
-          <div class="card"><h4>⭐ Đánh giá</h4><p style="font-size:22px"><b>${d.stats.rating ?? '—'}</b></p><p class="muted">${d.stats.feedback_count} feedback${d.stats.want_again_pct != null ? ' · ' + d.stats.want_again_pct + '% muốn hợp tác lại' : ''}</p></div>
-          <div class="card"><h4>🤝 Hợp tác</h4><p style="font-size:22px"><b>${d.stats.collaborations}</b></p><p class="muted">tổng số hợp tác đã chốt</p></div>
-          <div class="card"><h4>🪙 Ví credit</h4><p style="font-size:22px"><b>${d.stats.credits}</b></p><p class="muted">mở liên hệ tốn ${unlockCost} credit</p><button onclick="setTab('wallet')">💳 Ví & Nạp tiền</button></div>
-          ${d.stats.performance ? `<div class="card"><h4>📈 Hiệu quả đã xác nhận</h4><p style="font-size:22px"><b>${fmt(d.stats.performance.confirmed_orders)} đơn</b></p><p class="muted">${fmt(d.stats.performance.confirmed_videos)} video · GMV ${fmt(d.stats.performance.confirmed_gmv)}đ · ${fmt(d.stats.performance.confirmed_views)} views</p></div>` : ''}
-          <div class="card"><h4>🔔 Thông báo chưa đọc</h4><p style="font-size:22px"><b>${d.stats.unread_notifications}</b></p><button class="ghost" onclick="setTab('notifications')">Xem thông báo</button></div>
+          <div class="card"><h4>${icon('star')} Đánh giá</h4><p style="font-size:22px"><b>${d.stats.rating ?? '—'}</b></p><p class="muted">${d.stats.feedback_count} feedback${d.stats.want_again_pct != null ? ' · ' + d.stats.want_again_pct + '% muốn hợp tác lại' : ''}</p></div>
+          <div class="card"><h4>${icon('users')} Hợp tác</h4><p style="font-size:22px"><b>${d.stats.collaborations}</b></p><p class="muted">tổng số hợp tác đã chốt</p></div>
+          <div class="card"><h4>${icon('coins')} Ví credit</h4><p style="font-size:22px"><b>${d.stats.credits}</b></p><p class="muted">mở liên hệ tốn ${unlockCost} credit</p><button onclick="setTab('wallet')">${icon('wallet')} Ví & Nạp tiền</button></div>
+          ${d.stats.performance ? `<div class="card"><h4>${icon('trending-up')} Hiệu quả đã xác nhận</h4><p style="font-size:22px"><b>${fmt(d.stats.performance.confirmed_orders)} đơn</b></p><p class="muted">${fmt(d.stats.performance.confirmed_videos)} video · GMV ${fmt(d.stats.performance.confirmed_gmv)}đ · ${fmt(d.stats.performance.confirmed_views)} views</p></div>` : ''}
+          <div class="card"><h4>${icon('bell')} Thông báo chưa đọc</h4><p style="font-size:22px"><b>${d.stats.unread_notifications}</b></p><button class="ghost" onclick="setTab('notifications')">Xem thông báo</button></div>
         </div><div id="suggestions"></div>`;
 
         if (d.onboarding) {
           const ob = d.onboarding;
-          html += `<div class="card"><h3>🚀 Hoàn thiện hồ sơ: ${ob.percent}% (${ob.done}/${ob.total})</h3>
+          html += `<div class="card"><h3>${icon('rocket')} Hoàn thiện hồ sơ: ${ob.percent}% (${ob.done}/${ob.total})</h3>
             <div style="background:#eef0f3;border-radius:999px;height:14px;overflow:hidden"><div style="background:#fe2c55;height:100%;width:${ob.percent}%"></div></div>
-            ${ob.next_step ? '<p>👉 Bước tiếp theo: <b>' + esc(ob.next_step.label) + '</b> — ' + esc(ob.next_step.hint) + '</p>' : '<p>🎉 Hồ sơ đã hoàn thiện 100%!</p>'}
-            <p>${ob.items.map(i => `<span class="badge" style="${i.done ? 'background:#dcfce7;color:#15803d' : 'background:#f3f4f6;color:#6b7280'}">${i.done ? '✓' : '○'} ${esc(i.label)}</span>`).join(' ')}</p>
+            ${ob.next_step ? '<p>' + icon('arrow-right') + ' Bước tiếp theo: <b>' + esc(ob.next_step.label) + '</b> — ' + esc(ob.next_step.hint) + '</p>' : '<p>' + icon('sparkles') + ' Hồ sơ đã hoàn thiện 100%!</p>'}
+            <p>${ob.items.map(i => `<span class="badge" style="${i.done ? 'background:#dcfce7;color:#15803d' : 'background:#f3f4f6;color:#6b7280'}">${i.done ? '' : '○'} ${esc(i.label)}</span>`).join(' ')}</p>
             <button class="ghost" onclick="showProfile()">Sửa hồ sơ</button></div>`;
         }
         if (d.referral) {
           const rf = d.referral;
           const refUrl = location.origin + rf.link_path;
-          html += `<div class="card"><h3>🎁 Giới thiệu bạn bè — thưởng credit</h3>
+          html += `<div class="card"><h3>${icon('gift')} Giới thiệu bạn bè — thưởng credit</h3>
             <p>Bạn bè đăng ký qua link của bạn thì <b>cả hai nhận ${rf.reward_each} credit</b> (credit, không phải tiền mặt).</p>
             <p>Mã giới thiệu: <b>${esc(rf.code)}</b> · Đã giới thiệu: <b>${rf.total}</b> người · Đã nhận: <b>${rf.credits_earned} credit</b></p>
             <div class="filters"><input readonly value="${esc(refUrl)}" style="flex:1;min-width:220px">
@@ -3521,7 +3732,7 @@ function clientApp() {
             <button class="ghost" onclick="shareZalo('${esc(rf.link_path)}','Tham gia BookAff cùng mình')">Chia sẻ Zalo</button></div>
             ${rf.referees && rf.referees.length ? '<p class="muted">Đã tham gia: ' + rf.referees.map(x => esc(x.name) + ' (' + (x.role === 'koc' ? 'KOC' : 'Nhà bán hàng') + ')').join(', ') + '</p>' : ''}</div>`;
         }
-        html += `<div class="card"><h3>🎯 Cảnh báo ${me.role === 'koc' ? 'việc phù hợp' : 'KOC phù hợp'}</h3>
+        html += `<div class="card"><h3>${icon('target')} Cảnh báo ${me.role === 'koc' ? 'việc phù hợp' : 'KOC phù hợp'}</h3>
           <p class="muted">${me.role === 'koc'
             ? 'Lưu ngành bạn muốn nhận việc: có sản phẩm mới khớp ngành/hoa hồng sẽ báo trong mục Thông báo. Bật "Nhận job live" để nhận thêm cảnh báo job live.'
             : 'Lưu tiêu chí KOC bạn cần: có KOC mới đăng ký/cập nhật hồ sơ khớp sẽ báo trong mục Thông báo.'}</p>
@@ -3529,41 +3740,41 @@ function clientApp() {
             <input name="niche" placeholder="Ngành hàng (để trống = mọi ngành)" value="${esc(me.niche || '')}">
             <input name="follower_threshold" type="number" min="0" placeholder="${me.role === 'koc' ? 'Yêu cầu follower tối đa' : 'KOC follower từ'}" style="width:190px">
             ${me.role === 'koc' ? '<input name="min_commission" type="number" min="0" max="100" step="0.1" placeholder="Hoa hồng từ %" style="width:150px">' : ''}
-            <label><input type="checkbox" name="accepts_live" ${me.role === 'koc' && me.accepts_live ? 'checked' : ''}> ${me.role === 'koc' ? '🔴 Nhận job live' : '🔴 KOC phải nhận live'}</label>
+            <label><input type="checkbox" name="accepts_live" ${me.role === 'koc' && me.accepts_live ? 'checked' : ''}> ${me.role === 'koc' ? 'Nhận job live' : 'KOC phải nhận live'}</label>
             <button>Lưu cảnh báo</button></form>
-          ${(d.alerts || []).map(a => `<p>${a.active ? '🟢' : '⚪'} Ngành: <b>${esc(a.niche || 'Mọi ngành')}</b>
+          ${(d.alerts || []).map(a => `<p>${a.active ? '' : ''} Ngành: <b>${esc(a.niche || 'Mọi ngành')}</b>
             ${a.follower_threshold ? ' · Follower ' + (me.role === 'koc' ? 'yêu cầu ≤ ' : '≥ ') + fmt(a.follower_threshold) : ''}
-            ${a.min_commission ? ' · Hoa hồng ≥ ' + a.min_commission + '%' : ''}${a.accepts_live ? ' · 🔴 Nhận live' : ''}
+            ${a.min_commission ? ' · Hoa hồng ≥ ' + a.min_commission + '%' : ''}${a.accepts_live ? '· Nhận live' : ''}
             <button class="ghost btn-sm" onclick="toggleAlert(${a.id})">${a.active ? 'Tắt' : 'Bật'}</button>
             <button class="ghost btn-sm" onclick="deleteAlert(${a.id})">Xóa</button></p>`).join('') || '<p class="muted">Chưa có cảnh báo nào.</p>'}
           </div>`;
         if (me.role === 'koc') {
           const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
           const maxD = new Date(Date.now() + 7 * 3600000 + 30 * 86400000).toISOString().slice(0, 10);
-          html += `<div class="card"><h3>🗓️ Lịch trống nhận live (30 ngày tới)</h3>
+          html += `<div class="card"><h3>${icon('calendar')} Lịch trống nhận live (30 ngày tới)</h3>
             <p class="muted">Đánh dấu ngày/khung giờ bạn trống để shop lọc KOC theo ngày và mời live. Đánh dấu lịch sẽ tự bật "Nhận live".</p>
             <form class="filters" onsubmit="return doAvailability(event)">
               <input name="date" type="date" required min="${today}" max="${maxD}">
               <select name="slot">${Object.entries(d.avail_slots || {}).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
               <input name="note" placeholder="Ghi chú (live tại nhà, có đèn ring...)">
               <button>Đánh dấu trống</button></form>
-            ${(d.availability || []).map(a => `<p>🟢 <b>${esc(a.date.split('-').reverse().join('/'))}</b> · ${esc(a.slot_label || a.slot)}${a.note ? ' · <span class="muted">' + esc(a.note) + '</span>' : ''}
+            ${(d.availability || []).map(a => `<p>${icon('circle-check')} <b>${esc(a.date.split('-').reverse().join('/'))}</b> · ${esc(a.slot_label || a.slot)}${a.note ? ' · <span class="muted">' + esc(a.note) + '</span>' : ''}
               <button class="ghost btn-sm" onclick="deleteAvailability(${a.id})">Xóa</button></p>`).join('') || '<p class="muted">Chưa đánh dấu lịch trống nào.</p>'}
             </div>`;
         }
-        if (d.invites && d.invites.length) html += '<h3>✉️ Lời mời hợp tác</h3>' + d.invites.map(i => `<div class="card">
+        if (d.invites && d.invites.length) html += '<h3>' + icon('mail') + ' Lời mời hợp tác</h3>' + d.invites.map(i => `<div class="card">
           <b>${esc(me.role === 'koc' ? i.seller_name : i.koc_name)}</b> — ${i.product_name ? 'Sản phẩm: ' + esc(i.product_name) : 'Job live: ' + esc(i.job_title || '')}
           ${i.message ? '<br><span class="muted">' + esc(i.message) + '</span>' : ''} — trạng thái: <b>${esc(i.status)}</b>
-          ${me.role === 'koc' && i.status === 'pending' ? `<br><button onclick="answerInvite(${i.id},'accept')">✅ Chấp nhận hợp tác</button> <button class="ghost" onclick="answerInvite(${i.id},'decline')">Từ chối</button>` : ''}</div>`).join('');
-        html += '<h3>📅 Lịch live của tôi</h3>' + ((d.my_live_schedule && d.my_live_schedule.length)
-          ? d.my_live_schedule.map(j => `<div class="card">🔴 <b>${esc(j.title)}</b> <span class="badge">${esc(liveCountdown(j))}</span>
-            <br><span class="muted">🕒 ${esc(j.live_at_label || j.live_at || 'Chưa chốt giờ')}${j.duration_min ? ' · ' + j.duration_min + ' phút' : ''}${j.online ? ' · 🌐 Online' : (j.location ? ' · 📍 ' + esc(j.location) : '')}${j.partner_name ? ' · Đối tác: ' + esc(j.partner_name) : ''}</span>
+          ${me.role === 'koc' && i.status === 'pending' ? `<br><button onclick="answerInvite(${i.id},'accept')">${icon('circle-check')} Chấp nhận hợp tác</button> <button class="ghost" onclick="answerInvite(${i.id},'decline')">Từ chối</button>` : ''}</div>`).join('');
+        html += '<h3>' + icon('calendar') + ' Lịch live của tôi</h3>' + ((d.my_live_schedule && d.my_live_schedule.length)
+          ? d.my_live_schedule.map(j => `<div class="card">${icon('radio')} <b>${esc(j.title)}</b> <span class="badge">${esc(liveCountdown(j))}</span>
+            <br><span class="muted">${icon('clock')} ${esc(j.live_at_label || j.live_at || 'Chưa chốt giờ')}${j.duration_min ? ' · ' + j.duration_min + ' phút' : ''}${j.online ? '· Online' : (j.location ? '· ' + esc(j.location) : '')}${j.partner_name ? ' · Đối tác: ' + esc(j.partner_name) : ''}</span>
             <br><span class="muted">BookAff sẽ nhắc bạn trong mục Thông báo trước giờ live 24 giờ và 2 giờ.</span>
-            <br><button class="ghost" onclick="copyShare('/j/${j.id}')">🔗 Chia sẻ job</button></div>`).join('')
+            <br><button class="ghost" onclick="copyShare('/j/${j.id}')">${icon('share-2')} Chia sẻ job</button></div>`).join('')
           : '<p class="muted">Chưa có lịch live nào đã chốt. Khi hợp tác job live được duyệt, lịch sẽ hiện tại đây và BookAff nhắc trước giờ live.</p>');
-        if (d.favorites && d.favorites.length) html += '<h3>❤️ Cơ hội đã lưu</h3>' + d.favorites.map(f => `<div class="card"><b>${esc(f.label)}</b> <span class="muted">${esc(f.sub || '')}</span>
+        if (d.favorites && d.favorites.length) html += '<h3>' + icon('heart') + ' Cơ hội đã lưu</h3>' + d.favorites.map(f => `<div class="card"><b>${esc(f.label)}</b> <span class="muted">${esc(f.sub || '')}</span>
           <button class="ghost btn-sm" onclick="toggleFav('${f.target_type}',${f.target_id})">Bỏ lưu</button></div>`).join('');
-        if (d.saved_searches && d.saved_searches.length) html += '<h3>💾 Tìm kiếm đã lưu</h3>' + d.saved_searches.map(x =>
+        if (d.saved_searches && d.saved_searches.length) html += '<h3>' + icon('save') + ' Tìm kiếm đã lưu</h3>' + d.saved_searches.map(x =>
           `<div class="card"><b>${esc(x.label)}</b> <span class="muted">${esc({products:'Sản phẩm',koc:'KOC',sellers:'Nhà bán hàng',live:'Job Live'}[x.tab] || x.tab)} · ${esc(x.created_at || '')}</span>
            <button onclick="applySavedSearch('${esc(x.tab)}', ${esc(JSON.stringify(x.query))})">Mở tìm kiếm</button>
            <button class="ghost btn-sm" onclick="deleteSavedSearch(${x.id})">Xóa</button></div>`).join('');
@@ -3571,32 +3782,32 @@ function clientApp() {
         if (d.refund_requests && d.refund_requests.length) html += '<h3>Yêu cầu hoàn credit</h3>' + d.refund_requests.map(r => `<div class="card">Liên hệ #${r.target_id} — trạng thái: <b>${esc(r.status)}</b></div>`).join('');
         if (me.role === 'seller') {
           window.__myProducts = d.my_products;
-          html += '<h3>Sản phẩm của tôi & đăng ký của KOC</h3><button class="btn-xl btn-block" onclick="goPost(\'product\')">➕ Đăng sản phẩm mới — hiện ngay, không chờ duyệt</button>' + (d.my_products.map(p => `<div class="card">
+          html += '<h3>Sản phẩm của tôi & đăng ký của KOC</h3><button class="btn-xl btn-block" onclick="goPost(\'product\')">' + icon('plus') + ' Đăng sản phẩm mới — hiện ngay, không chờ duyệt</button>' + (d.my_products.map(p => `<div class="card">
             ${p.image_key ? `<img src="/img/${esc(p.image_key)}" alt="" loading="lazy" style="width:100%;height:150px;object-fit:cover;border-radius:10px">` : ''}
             <h4>${esc(p.name)} <span class="badge">${esc(p.season_label)}</span> ${p.status === 'closed' ? '<span class="badge">Đã đóng</span>' : '<span class="badge" style="background:#dcfce7;color:#15803d">Đang hiện ở mục Sản phẩm</span>'}</h4>
             <p>Hoa hồng <b style="color:#fe2c55">${p.commission}%</b> · Ads <b style="color:#2563eb">${p.ads_percent || 0}%</b> · Giá ${fmt(p.price)}đ</p>
             <div class="actions">
-            <button onclick="editMyProduct(${p.id})">✏️ Sửa sản phẩm</button>
-            <button class="ghost" onclick="duplicateProduct(${p.id})">📋 Nhân bản</button>
-            <button class="ghost" onclick="toggleClose('products',${p.id},${p.status === 'closed' ? 'true' : 'false'})">${p.status === 'closed' ? '🔓 Mở lại đăng ký' : '🔒 Đóng đăng ký'}</button>
+            <button onclick="editMyProduct(${p.id})">${icon('pencil')} Sửa sản phẩm</button>
+            <button class="ghost" onclick="duplicateProduct(${p.id})">${icon('copy')} Nhân bản</button>
+            <button class="ghost" onclick="toggleClose('products',${p.id},${p.status === 'closed' ? 'true' : 'false'})">${p.status === 'closed' ? 'Mở lại đăng ký' : 'Đóng đăng ký'}</button>
             <button class="ghost" onclick="showSuggestions(${p.id})">Gợi ý KOC phù hợp</button></div>
             <div id="edit-product-${p.id}"></div><div id="sug-${p.id}"></div>
             ${p.applications.map(a => `<p>KOC <b>${esc(a.koc_name)}</b> (${esc(a.tiktok || '')}, ${fmt(a.followers)} follower, GMV ${fmt(a.gmv)}đ, ${stars(a.koc_rating)}) — ${esc(a.message || '')} — trạng thái: <b>${esc(a.status)}</b>
-            ${a.concept ? '<br>Concept: ' + esc(a.concept) : ''}${a.quote_price ? '<br>Báo giá KOC: <b>' + fmt(a.quote_price) + 'đ</b>' : ''}${a.sample_link ? '<br><a href="' + safeHref(a.sample_link) + '" target="_blank" rel="noopener">Video mẫu</a>' : ''} ${a.status === 'pending' ? `<button onclick="decide(${a.id},'approve')">✅ Duyệt hợp tác</button> <button class="ghost" onclick="decide(${a.id},'reject')">Từ chối</button>` : ''}</p>`).join('') || '<p class="muted">Chưa có KOC đăng ký.</p>'}</div>`).join('') || '<p class="muted">Chưa đăng sản phẩm nào.</p>');
-          html += '<h3>Job live của tôi & ứng tuyển của KOC</h3>' + (d.my_live_jobs.map(j => `<div class="card"><h4>🔴 ${esc(j.title)} ${j.status === 'closed' ? '<span class="badge">Đã đóng</span>' : ''}
+            ${a.concept ? '<br>Concept: ' + esc(a.concept) : ''}${a.quote_price ? '<br>Báo giá KOC: <b>' + fmt(a.quote_price) + 'đ</b>' : ''}${a.sample_link ? '<br><a href="' + safeHref(a.sample_link) + '" target="_blank" rel="noopener">Video mẫu</a>' : ''} ${a.status === 'pending' ? `<button onclick="decide(${a.id},'approve')">${icon('circle-check')} Duyệt hợp tác</button> <button class="ghost" onclick="decide(${a.id},'reject')">Từ chối</button>` : ''}</p>`).join('') || '<p class="muted">Chưa có KOC đăng ký.</p>'}</div>`).join('') || '<p class="muted">Chưa đăng sản phẩm nào.</p>');
+          html += '<h3>Job live của tôi & ứng tuyển của KOC</h3>' + (d.my_live_jobs.map(j => `<div class="card"><h4>${icon('radio')} ${esc(j.title)} ${j.status === 'closed' ? '<span class="badge">Đã đóng</span>' : ''}
             <button class="ghost btn-sm" onclick="toggleClose('live-jobs',${j.id},${j.status === 'closed' ? 'true' : 'false'})">${j.status === 'closed' ? 'Mở lại ứng tuyển' : 'Đóng ứng tuyển'}</button></h4>
             <p class="muted">${esc(j.live_at || '')} · Cát-xê ${fmt(j.fee)}đ · Hoa hồng live ${j.commission}%</p>
-            ${j.applications.map(a => `<p>KOC <b>${esc(a.koc_name)}</b> (${esc(a.tiktok || '')}, ${fmt(a.followers)} follower, ${a.accepts_live ? '🔴 Nhận live' : 'Không nhận live'}, ${stars(a.koc_rating)}) — ${esc(a.message || '')} — trạng thái: <b>${esc(a.status)}</b>
-            ${a.concept ? '<br>Concept: ' + esc(a.concept) : ''}${a.quote_price ? '<br>Báo giá KOC: <b>' + fmt(a.quote_price) + 'đ</b>' : ''}${a.sample_link ? '<br><a href="' + safeHref(a.sample_link) + '" target="_blank" rel="noopener">Video mẫu</a>' : ''} ${a.status === 'pending' ? `<button onclick="decideLive(${a.id},'approve')">✅ Duyệt live</button> <button class="ghost" onclick="decideLive(${a.id},'reject')">Từ chối</button>` : ''}</p>`).join('') || '<p class="muted">Chưa có KOC ứng tuyển.</p>'}</div>`).join('') || '<p class="muted">Chưa đăng job live nào.</p>');
+            ${j.applications.map(a => `<p>KOC <b>${esc(a.koc_name)}</b> (${esc(a.tiktok || '')}, ${fmt(a.followers)} follower, ${a.accepts_live ? 'Nhận live' : 'Không nhận live'}, ${stars(a.koc_rating)}) — ${esc(a.message || '')} — trạng thái: <b>${esc(a.status)}</b>
+            ${a.concept ? '<br>Concept: ' + esc(a.concept) : ''}${a.quote_price ? '<br>Báo giá KOC: <b>' + fmt(a.quote_price) + 'đ</b>' : ''}${a.sample_link ? '<br><a href="' + safeHref(a.sample_link) + '" target="_blank" rel="noopener">Video mẫu</a>' : ''} ${a.status === 'pending' ? `<button onclick="decideLive(${a.id},'approve')">${icon('circle-check')} Duyệt live</button> <button class="ghost" onclick="decideLive(${a.id},'reject')">Từ chối</button>` : ''}</p>`).join('') || '<p class="muted">Chưa có KOC ứng tuyển.</p>'}</div>`).join('') || '<p class="muted">Chưa đăng job live nào.</p>');
         } else {
           html += '<h3>Đăng ký review của tôi</h3>' + (d.my_applications.map(a => `<div class="card"><b>${esc(a.product_name)}</b> (${esc(a.season_label)}) — ${esc(a.seller_name)} — trạng thái: <b>${esc(a.status)}</b></div>`).join('') || '<p class="muted">Chưa đăng ký sản phẩm nào.</p>');
-          html += '<h3>Ứng tuyển job live của tôi</h3>' + (d.my_live_applications.map(a => `<div class="card">🔴 <b>${esc(a.job_title)}</b> — ${esc(a.seller_name)} — ${esc(a.live_at || '')} — trạng thái: <b>${esc(a.status)}</b></div>`).join('') || '<p class="muted">Chưa ứng tuyển job live nào.</p>');
+          html += '<h3>Ứng tuyển job live của tôi</h3>' + (d.my_live_applications.map(a => `<div class="card">${icon('radio')} <b>${esc(a.job_title)}</b> — ${esc(a.seller_name)} — ${esc(a.live_at || '')} — trạng thái: <b>${esc(a.status)}</b></div>`).join('') || '<p class="muted">Chưa ứng tuyển job live nào.</p>');
         }
         html += '<h3>Hợp tác & feedback 2 chiều</h3>' + (d.collaborations.map(c => {
           const myDone = me.role === 'seller' ? c.seller_done : c.koc_done;
           const crit = criteria[me.role] || {};
           let fb = '';
-          if (!c.both_done) fb = `<p class="muted">Chờ hai bên xác nhận hoàn thành (bạn: ${myDone ? 'đã xong' : 'chưa'}, đối tác: ${(me.role === 'seller' ? c.koc_done : c.seller_done) ? 'đã xong' : 'chưa'}).</p>` + (!myDone ? `<button class="btn-block" onclick="completeCollab(${c.id})">🏁 Xác nhận hoàn thành</button>` : '');
+          if (!c.both_done) fb = `<p class="muted">Chờ hai bên xác nhận hoàn thành (bạn: ${myDone ? 'đã xong' : 'chưa'}, đối tác: ${(me.role === 'seller' ? c.koc_done : c.seller_done) ? 'đã xong' : 'chưa'}).</p>` + (!myDone ? `<button class="btn-block" onclick="completeCollab(${c.id})">${icon('flag')} Xác nhận hoàn thành</button>` : '');
           else if (!c.my_feedback) fb = `<form onsubmit="return sendFeedback(event,${c.id})">
             ${Object.entries(crit).map(([k, label]) => `<label>${label} <select name="${k}">${[5,4,3,2,1].map(v => `<option value="${v}">${v} sao</option>`).join('')}</select></label>`).join('')}
             <label>Nhận xét <input name="comment" placeholder="Nhận xét của bạn"></label>
@@ -3608,16 +3819,16 @@ function clientApp() {
               ${Object.entries(crit).map(([k, label]) => `<label>${label} <select name="${k}">${[5,4,3,2,1].map(v => `<option value="${v}" ${c.my_feedback.ratings[k] === v ? 'selected' : ''}>${v} sao</option>`).join('')}</select></label>`).join('')}
               <label>Nhận xét <input name="comment" value="${esc(c.my_feedback.comment || '')}"></label>
               <label><input type="checkbox" name="want_again" ${c.my_feedback.want_again ? 'checked' : ''}> Muốn hợp tác lại</label>
-              <button class="ghost">✏️ Sửa feedback kín</button></form>` : '');
+              <button class="ghost">${icon('pencil')} Sửa feedback kín</button></form>` : '');
           else fb = `<p><span class="badge">Đã hợp tác thật</span> Feedback của đối tác về bạn: ${esc(c.partner_feedback.comment || '')} (muốn hợp tác lại: ${c.partner_feedback.want_again ? 'Có' : 'Không'})</p>
-            ${c.partner_feedback.reply ? '<p>💬 Phản hồi của bạn: ' + esc(c.partner_feedback.reply) + '</p>' : ''}
+            ${c.partner_feedback.reply ? '<p>' + icon('message-circle') + ' Phản hồi của bạn: ' + esc(c.partner_feedback.reply) + '</p>' : ''}
             <form class="filters" onsubmit="return replyFeedback(event,${c.partner_feedback.id})">
               <input name="reply" required placeholder="Phản hồi công khai của bạn..." value="${esc(c.partner_feedback.reply || '')}" style="flex:1;min-width:220px">
-              <button>${c.partner_feedback.reply ? 'Cập nhật phản hồi' : '💬 Phản hồi công khai'}</button></form>
+              <button>${c.partner_feedback.reply ? 'Cập nhật phản hồi' : 'Phản hồi công khai'}</button></form>
             <button class="ghost btn-sm" onclick="reportFeedback(${c.partner_feedback.id})">Báo cáo feedback sai sự thật</button>`;
           const stageIdx = pipelineStages.findIndex(x => x.key === (c.pipeline_stage || 'agreed'));
           const timeline = '<div class="timeline">' + pipelineStages.map((x, i) =>
-            `<span class="${i <= stageIdx ? 'done' : ''}">${i <= stageIdx ? '✓' : '○'} ${esc(x.label)}</span>`).join('<span class="arrow">→</span>') + '</div>';
+            `<span class="${i <= stageIdx ? 'done' : ''}">${i <= stageIdx ? '' : '○'} ${esc(x.label)}</span>`).join('<span class="arrow">' + icon('arrow-right') + '</span>') + '</div>';
           const myStages = me.role === 'seller' ? ['sample_sent','revision','completed'] : ['draft_submitted','published','completed'];
           const stageForm = `<form class="filters" onsubmit="return updateStage(event,${c.id})">
             <select name="stage">${myStages.map(k => `<option value="${k}">${esc(stageLabel(k))}</option>`).join('')}</select>
@@ -3625,8 +3836,8 @@ function clientApp() {
             <input name="content_rights" placeholder="Quyền dùng nội dung (Spark Ads 30 ngày...)" value="${esc(c.content_rights || '')}">
             <button>Cập nhật tiến độ</button></form>
             ${c.events && c.events.length ? '<p class="muted">' + c.events.map(e => esc(e.created_at) + ' · ' + esc(e.actor_name) + ': ' + esc(stageLabel(e.stage)) + (e.note ? ' — ' + esc(e.note) : '')).join('<br>') + '</p>' : ''}`;
-          const perfList = (c.performance_reports || []).map(pr => `<p>🎬 <a href="${safeHref(pr.video_url)}" target="_blank" rel="noopener">${esc(pr.title || pr.video_url)}</a>
-            · ${fmt(pr.views)} views · ${fmt(pr.orders_count)} đơn · GMV ${fmt(pr.gmv)}đ — <b>${pr.status === 'confirmed' ? '✅ Đã xác nhận' : pr.status === 'rejected' ? 'Chưa xác nhận' : '⏳ Chờ shop xác nhận'}</b>
+          const perfList = (c.performance_reports || []).map(pr => `<p>${icon('clapperboard')} <a href="${safeHref(pr.video_url)}" target="_blank" rel="noopener">${esc(pr.title || pr.video_url)}</a>
+            · ${fmt(pr.views)} views · ${fmt(pr.orders_count)} đơn · GMV ${fmt(pr.gmv)}đ — <b>${pr.status === 'confirmed' ? 'Đã xác nhận' : pr.status === 'rejected' ? 'Chưa xác nhận' : 'Chờ shop xác nhận'}</b>
             ${pr.content_rights ? '<br><span class="muted">Quyền dùng nội dung: ' + esc(pr.content_rights) + '</span>' : ''}
             ${me.role === 'seller' && pr.status === 'pending' ? `<br><button onclick="decidePerformance(${pr.id},'confirm')">Xác nhận hiệu quả</button> <button class="ghost" onclick="decidePerformance(${pr.id},'reject')">Chưa xác nhận</button>` : ''}</p>`).join('');
           const perfForm = me.role === 'koc' ? `<form class="form" onsubmit="return submitPerformance(event,${c.id})">
@@ -3643,55 +3854,55 @@ function clientApp() {
           return `<div class="card"><h4>${esc(c.product_name)}</h4>
             <p>Đối tác: <b>${esc(c.partner.name)}</b>${c.partner.zalo ? ' · Zalo: <b>' + esc(c.partner.zalo) + '</b>' : ''}</p>
             <p><b>Tiến độ:</b> ${esc(stageLabel(c.pipeline_stage))}</p>${timeline}${stageForm}
-            ${c.content_rights ? '<p>📄 Quyền dùng nội dung: ' + esc(c.content_rights) + '</p>' : ''}
+            ${c.content_rights ? '<p>' + icon('file-text') + ' Quyền dùng nội dung: ' + esc(c.content_rights) + '</p>' : ''}
             ${perfList ? '<h4>Báo cáo hiệu quả</h4>' + perfList : ''}${perfForm}${fb}</div>`;
         }).join('') || '<p class="muted">Chưa có hợp tác nào.</p>');
         main.innerHTML = html;
       } else if (tab === 'messages') {
         if (!me) { main.innerHTML = '<p>Hãy đăng nhập để nhắn tin. Hai bên nhắn được sau khi mở liên hệ hoặc chốt hợp tác.</p>'; return; }
         const d = await api('/api/messages');
-        let html = '<h2>💬 Tin nhắn</h2>' + (d.threads.map(t => `<div class="card"><b>${esc(t.name)}</b> <span class="badge">${t.role === 'koc' ? 'KOC' : 'Nhà bán hàng'}</span>
+        let html = '<h2>' + icon('message-circle') + ' Tin nhắn</h2>' + (d.threads.map(t => `<div class="card"><b>${esc(t.name)}</b> <span class="badge">${t.role === 'koc' ? 'KOC' : 'Nhà bán hàng'}</span>
           ${t.unread ? '<span class="badge">' + t.unread + ' tin mới</span>' : ''}<p class="muted">${esc(t.last)}</p>
-          <button class="btn-block" onclick="openThread(${t.user_id})">💬 Mở hội thoại</button></div>`).join('') || '<p class="muted">Chưa có hội thoại nào. Mở liên hệ hoặc chốt hợp tác để nhắn tin.</p>');
+          <button class="btn-block" onclick="openThread(${t.user_id})">${icon('message-circle')} Mở hội thoại</button></div>`).join('') || '<p class="muted">Chưa có hội thoại nào. Mở liên hệ hoặc chốt hợp tác để nhắn tin.</p>');
         if (currentThread) {
           const th = await api('/api/messages/' + currentThread);
           html += `<h3>Hội thoại với ${esc(th.partner ? th.partner.name : '')}${th.partner && th.partner.zalo ? ' · Zalo: <b>' + esc(th.partner.zalo) + '</b>' : ''}</h3>
             <div class="card">${th.messages.map(m => `<p style="text-align:${m.from_user === me.id ? 'right' : 'left'}"><span style="display:inline-block;background:${m.from_user === me.id ? '#ffe4ea' : '#eef0f3'};border-radius:12px;padding:8px 12px">${esc(m.body)}</span><br><span class="muted" style="font-size:12px">${esc(m.created_at)}</span></p>`).join('') || '<p class="muted">Chưa có tin nhắn, hãy chào đối tác!</p>'}
-            <form class="filters" onsubmit="return sendMessage(event,${currentThread})"><input name="body" required placeholder="Nhập tin nhắn..." style="flex:1"><button>➤ Gửi tin nhắn</button></form></div>`;
+            <form class="filters" onsubmit="return sendMessage(event,${currentThread})"><input name="body" required placeholder="Nhập tin nhắn..." style="flex:1"><button>${icon('send')} Gửi tin nhắn</button></form></div>`;
         }
         main.innerHTML = html;
       } else if (tab === 'notifications') {
         if (!me) { main.innerHTML = '<p>Hãy đăng nhập để xem thông báo.</p>'; return; }
         const d = await api('/api/notifications');
-        main.innerHTML = '<h2>🔔 Thông báo</h2>' + (d.unread ? '<button onclick="markRead()">✓ Đánh dấu đã đọc tất cả</button>' : '') +
+        main.innerHTML = '<h2>' + icon('bell') + ' Thông báo</h2>' + (d.unread ? '<button onclick="markRead()">' + icon('check') + ' Đánh dấu đã đọc tất cả</button>' : '') +
           (d.notifications.map(n => `<div class="card" style="${n.read_at ? '' : 'border-left:4px solid #fe2c55'}">${esc(n.text)}<br><span class="muted">${esc(n.created_at)}</span>
             <button class="ghost" onclick="setTab('${esc(n.tab || 'dashboard')}')">Xem</button></div>`).join('') || '<p class="muted">Chưa có thông báo.</p>');
       } else if (tab === 'admin') {
         if (!me || !me.is_admin) { main.innerHTML = '<p>Chỉ quản trị viên BookAff. Chủ web kích hoạt admin trong Khu vực của tôi bằng mã dùng 1 lần.</p>'; return; }
         const d = await api('/api/admin/overview');
         const st = d.stats;
-        let html = '<h2>🛡️ Quản trị BookAff</h2><div class="grid">' +
+        let html = '<h2>' + icon('shield') + ' Quản trị BookAff</h2><div class="grid">' +
           [['KOC', st.koc], ['Nhà bán hàng', st.sellers], ['Hồ sơ cộng đồng', st.community_users], ['Sản phẩm', st.products],
            ['Job live', st.live_jobs], ['Hợp tác', st.collaborations], ['Feedback', st.feedbacks], ['Báo cáo hiệu quả đã xác nhận', st.confirmed_reports],
            ['Claim chờ duyệt', st.pending_claims], ['Hoàn credit chờ duyệt', st.pending_refunds],
            ['Báo cáo nội dung chờ', st.pending_content_reports], ['Báo cáo feedback chờ', st.pending_feedback_reports]]
           .map(([k, v]) => `<div class="card"><h4>${k}</h4><p style="font-size:24px"><b>${fmt(v)}</b></p></div>`).join('') + '</div>';
-        html += '<h3>💳 Đơn nạp tiền (' + (st.pending_payments || 0) + ' chờ xử lý · đã thu ' + fmt(st.paid_revenue_vnd || 0) + 'đ)</h3>' +
+        html += '<h3>' + icon('wallet') + ' Đơn nạp tiền (' + (st.pending_payments || 0) + ' chờ xử lý · đã thu ' + fmt(st.paid_revenue_vnd || 0) + 'đ)</h3>' +
           ((d.payment_orders || []).map(o => `<div class="card"><b>${esc(o.code)}</b> · ${esc(o.user_name)} (${esc(o.user_email)}) · ${methodLabel(o.method)}
-            <p><b>${fmt(o.amount_vnd)}đ</b> → ${fmt(o.credits + o.bonus_credits)} credit · <span class="badge">${orderStatusLabel(o.status)}</span></p>
+            <p><b>${fmt(o.amount_vnd)}đ</b> ${icon('arrow-right')} ${fmt(o.credits + o.bonus_credits)} credit · <span class="badge">${orderStatusLabel(o.status)}</span></p>
             <p class="muted">${esc(o.created_at)}${o.method === 'bank' ? ' · Nội dung chuyển khoản: <b>BOOKAFF ' + esc(o.code) + '</b>' : ''}</p>
-            ${['pending','awaiting_review'].includes(o.status) ? `<button class="btn-xl" onclick="adminPayDecide(${o.id},'approve')">✅ Duyệt — cộng credit</button>
+            ${['pending','awaiting_review'].includes(o.status) ? `<button class="btn-xl" onclick="adminPayDecide(${o.id},'approve')">${icon('circle-check')} Duyệt — cộng credit</button>
               <button class="ghost" onclick="adminPayDecide(${o.id},'reject')">Từ chối</button>` : ''}
             </div>`).join('') || '<p class="muted">Chưa có đơn nạp nào.</p>');
         const pc = d.payment_config || { bank: null, packages: [], gateways: {} };
-        html += `<h3>⚙️ Cấu hình thanh toán</h3><div class="card">
-          <p>Trạng thái cổng: VietQR <b>${pc.bank ? '✅ Đã cấu hình tài khoản nhận' : '⏳ Chờ cấu hình tài khoản nhận'}</b> ·
-          MoMo <b>${pc.gateways.momo && pc.gateways.momo.configured ? '✅ Đã bật' : 'Sắp mở (chưa có merchant)'}</b> ·
-          VNPay <b>${pc.gateways.vnpay && pc.gateways.vnpay.configured ? '✅ Đã bật' : 'Sắp mở (chưa có merchant)'}</b> ·
-          ZaloPay <b>${pc.gateways.zalopay && pc.gateways.zalopay.configured ? '✅ Đã bật' : 'Sắp mở (chưa có merchant)'}</b></p>
+        html += `<h3>${icon('settings')} Cấu hình thanh toán</h3><div class="card">
+          <p>Trạng thái cổng: VietQR <b>${pc.bank ? 'Đã cấu hình tài khoản nhận' : 'Chờ cấu hình tài khoản nhận'}</b> ·
+          MoMo <b>${pc.gateways.momo && pc.gateways.momo.configured ? 'Đã bật' : 'Sắp mở (chưa có merchant)'}</b> ·
+          VNPay <b>${pc.gateways.vnpay && pc.gateways.vnpay.configured ? 'Đã bật' : 'Sắp mở (chưa có merchant)'}</b> ·
+          ZaloPay <b>${pc.gateways.zalopay && pc.gateways.zalopay.configured ? 'Đã bật' : 'Sắp mở (chưa có merchant)'}</b></p>
           <p class="muted">MoMo/VNPay/ZaloPay bật bằng biến môi trường Cloudflare (merchant credentials qua kênh bảo mật, không nhập tại đây).</p>
           <form class="form" style="max-width:none" onsubmit="return savePaymentConfig(event)">
-            <b>🏦 Tài khoản nhận VietQR</b>
+            <b>${icon('landmark')} Tài khoản nhận VietQR</b>
             <label>Mã BIN ngân hàng (6 số, vd Vietcombank 970436, MB 970422, Techcombank 970407, ACB 970416, BIDV 970418, VietinBank 970415, Agribank 970405, TPBank 970423, VPBank 970432, Sacombank 970403)
               <input name="bank_bin" value="${esc(pc.bank ? pc.bank.bank_bin : '')}" placeholder="970436"></label>
             <label>Tên ngân hàng <input name="bank_name" value="${esc(pc.bank ? pc.bank.bank_name || '' : '')}" placeholder="Vietcombank"></label>
@@ -3702,16 +3913,16 @@ function clientApp() {
               <input name="amount_${i}" type="number" value="${p.amount_vnd}" aria-label="Giá gói ${i + 1}">
               <input name="credits_${i}" type="number" value="${p.credits}" aria-label="Credit gói ${i + 1}">
               <input name="bonus_${i}" type="number" value="${p.bonus_credits || 0}" aria-label="Tặng thêm gói ${i + 1}"></div>`).join('')}
-            <button class="btn-xl">💾 Lưu cấu hình thanh toán</button>
+            <button class="btn-xl">${icon('save')} Lưu cấu hình thanh toán</button>
           </form></div>`;
-        html += `<h3>📥 Xuất dữ liệu CSV (mở bằng Excel)</h3><div class="card">
+        html += `<h3>${icon('inbox')} Xuất dữ liệu CSV (mở bằng Excel)</h3><div class="card">
           <p class="muted">File CSV không chứa email, Zalo hay mật khẩu của người dùng.</p>
           <div class="filters">
-          <a href="/api/admin/export/koc.csv"><button>⬇ KOC</button></a>
-          <a href="/api/admin/export/sellers.csv"><button>⬇ Nhà bán hàng</button></a>
-          <a href="/api/admin/export/products.csv"><button>⬇ Sản phẩm</button></a>
-          <a href="/api/admin/export/live-jobs.csv"><button>⬇ Job live</button></a>
-          <a href="/api/admin/export/collaborations.csv"><button>⬇ Hợp tác</button></a>
+          <a href="/api/admin/export/koc.csv"><button>${icon('arrow-down')} KOC</button></a>
+          <a href="/api/admin/export/sellers.csv"><button>${icon('arrow-down')} Nhà bán hàng</button></a>
+          <a href="/api/admin/export/products.csv"><button>${icon('arrow-down')} Sản phẩm</button></a>
+          <a href="/api/admin/export/live-jobs.csv"><button>${icon('arrow-down')} Job live</button></a>
+          <a href="/api/admin/export/collaborations.csv"><button>${icon('arrow-down')} Hợp tác</button></a>
           </div></div>`;
         html += '<h3>Nhận hồ sơ cộng đồng (claim)</h3>' + (d.claims.map(c => `<div class="card">
           <b>${esc(c.user_name)}</b> (${esc(c.user_email)}${c.user_tiktok ? ' · ' + esc(c.user_tiktok) : ''}) muốn nhận hồ sơ
@@ -3735,7 +3946,7 @@ function clientApp() {
           <button class="ghost" onclick="adminDecide('feedback-reports',${r.id},'dismiss',false)">Bỏ qua</button>` : ''}</div>`).join('') || '<p class="muted">Chưa có báo cáo.</p>');
         html += '<h3>Người dùng gần đây — badge xác thực / ẩn hồ sơ</h3>' + d.users.map(u => `<div class="card">
           <b>${esc(u.name)}</b> <span class="badge">${u.role === 'koc' ? 'KOC' : 'Nhà bán hàng'}</span>
-          ${u.verified ? '<span class="badge">✓ Đã xác thực</span>' : ''}${u.is_admin ? '<span class="badge">Admin</span>' : ''}${u.hidden ? '<span class="badge">Đang ẩn</span>' : ''}
+          ${u.verified ? '<span class="badge">' + icon('check') + ' Đã xác thực</span>' : ''}${u.is_admin ? '<span class="badge">Admin</span>' : ''}${u.hidden ? '<span class="badge">Đang ẩn</span>' : ''}
           ${u.source_label ? '<span class="badge">' + esc(u.source_label) + '</span>' : ''}
           <p class="muted">#${u.id} · ${esc(u.email)} · ${esc(u.tiktok || '')} · ${esc(u.niche || '')} · ${fmt(u.followers)} follower · ${esc(u.created_at)}</p>
           ${u.verified ? `<button class="ghost btn-sm" onclick="adminUser(${u.id},'unverify')">Gỡ xác thực</button>` : `<button onclick="adminUser(${u.id},'verify')">Cấp badge xác thực</button>`}
@@ -3743,39 +3954,39 @@ function clientApp() {
           </div>`).join('');
         main.innerHTML = html;
       } else if (tab === 'wallet') {
-        if (!me) { main.innerHTML = '<div class="card empty-state"><div class="empty-ico">💳</div><h3>Đăng nhập để dùng Ví & Nạp tiền</h3><p class="muted">Nạp credit bằng VietQR, MoMo, VNPay hoặc ZaloPay để mở liên hệ đối tác.</p><button class="btn-xl" onclick="showAuth(\'login\')">Đăng nhập</button></div>'; return; }
+        if (!me) { main.innerHTML = '<div class="card empty-state"><div class="empty-ico">' + icon('wallet') + '</div><h3>Đăng nhập để dùng Ví & Nạp tiền</h3><p class="muted">Nạp credit bằng VietQR, MoMo, VNPay hoặc ZaloPay để mở liên hệ đối tác.</p><button class="btn-xl" onclick="showAuth(\'login\')">Đăng nhập</button></div>'; return; }
         const w = await api('/api/wallet');
         me.credits = w.balance;
         if (!walletSel.package_id && w.packages.length) walletSel.package_id = (w.packages[1] || w.packages[0]).id;
         const methods = [
-          { key: 'bank', ico: '🏦', name: 'VietQR chuyển khoản', sub: w.bank_configured ? 'Quét QR bằng app ngân hàng — khuyên dùng' : 'Đang chờ cấu hình tài khoản nhận', on: true, hot: true },
-          { key: 'momo', ico: '🩷', name: 'MoMo', sub: w.gateways.momo.configured ? 'Thanh toán ví MoMo, cộng credit tự động' : 'Sắp mở', on: w.gateways.momo.configured },
-          { key: 'vnpay', ico: '🏧', name: 'VNPay', sub: w.gateways.vnpay.configured ? 'Thẻ ATM / QR ngân hàng, cộng credit tự động' : 'Sắp mở', on: w.gateways.vnpay.configured },
-          { key: 'zalopay', ico: '💙', name: 'ZaloPay', sub: w.gateways.zalopay.configured ? 'Thanh toán ví ZaloPay, cộng credit tự động' : 'Sắp mở', on: w.gateways.zalopay.configured },
+          { key: 'bank', ico: icon('landmark'), name: 'VietQR chuyển khoản', sub: w.bank_configured ? 'Quét QR bằng app ngân hàng — khuyên dùng' : 'Đang chờ cấu hình tài khoản nhận', on: true, hot: true },
+          { key: 'momo', ico: icon('wallet'), name: 'MoMo', sub: w.gateways.momo.configured ? 'Thanh toán ví MoMo, cộng credit tự động' : 'Sắp mở', on: w.gateways.momo.configured },
+          { key: 'vnpay', ico: icon('landmark'), name: 'VNPay', sub: w.gateways.vnpay.configured ? 'Thẻ ATM / QR ngân hàng, cộng credit tự động' : 'Sắp mở', on: w.gateways.vnpay.configured },
+          { key: 'zalopay', ico: icon('wallet'), name: 'ZaloPay', sub: w.gateways.zalopay.configured ? 'Thanh toán ví ZaloPay, cộng credit tự động' : 'Sắp mở', on: w.gateways.zalopay.configured },
         ];
-        main.innerHTML = `<h2>💳 Ví & Nạp tiền</h2>
+        main.innerHTML = `<h2>${icon('wallet')} Ví & Nạp tiền</h2>
           <div class="wallet-balance"><div><span>Số dư credit</span><b>${fmt(w.balance)} credit</b></div>
-            <div class="wallet-services">${w.services.map(sv => '<p>🔓 ' + esc(sv.label) + ': <b>' + sv.credits + ' credit</b>/lượt</p>').join('')}
+            <div class="wallet-services">${w.services.map(sv => '<p>' + icon('lock-open') + ' ' + esc(sv.label) + ': <b>' + sv.credits + ' credit</b>/lượt</p>').join('')}
             <p class="muted" style="color:#e5e7eb">Credit dùng trong BookAff, không quy đổi tiền mặt.</p></div></div>
           <h3>1. Chọn gói nạp</h3>
           <div class="pkg-grid">${w.packages.map(p => `<button type="button" class="pkg-card ${walletSel.package_id === p.id ? 'selected' : ''}" data-pkg="${esc(p.id)}" onclick="selectPackage('${esc(p.id)}')">
             <b>${fmt(p.amount_vnd)}đ</b><span>Nhận <strong>${fmt(p.credits + (p.bonus_credits || 0))} credit</strong></span>
-            ${p.bonus_credits ? '<span class="badge">🎁 Tặng thêm ' + fmt(p.bonus_credits) + ' credit</span>' : '<span class="muted">1.000đ = 1 credit</span>'}
+            ${p.bonus_credits ? '<span class="badge">' + icon('gift') + ' Tặng thêm ' + fmt(p.bonus_credits) + ' credit</span>' : '<span class="muted">1.000đ = 1 credit</span>'}
             </button>`).join('')}</div>
           <h3>2. Chọn phương thức thanh toán</h3>
           <div class="method-grid">${methods.map(m => `<button type="button" class="method-card ${m.hot ? 'method-hot' : ''} ${walletSel.method === m.key ? 'selected' : ''}" data-method="${m.key}"
             ${m.on ? `onclick="selectMethod('${m.key}')"` : 'disabled aria-disabled="true"'}>
             <span class="method-ico">${m.ico}</span><span><b>${m.name}</b>${m.hot ? ' <span class="badge">Khuyên dùng</span>' : ''}<small>${m.sub}</small></span>
             ${m.on ? '' : '<span class="badge badge-soft">Sắp mở</span>'}</button>`).join('')}</div>
-          <button class="btn-xl btn-block" style="min-height:68px;font-size:20px" onclick="createWalletOrder()">💳 Tạo đơn nạp tiền</button>
+          <button class="btn-xl btn-block" style="min-height:68px;font-size:20px" onclick="createWalletOrder()">${icon('wallet')} Tạo đơn nạp tiền</button>
           <div id="wallet-order-result">${(w.orders.find(o => ['pending','awaiting_review'].includes(o.status)) ? orderDetailHtml(w.orders.find(o => ['pending','awaiting_review'].includes(o.status)), '') : '')}</div>
           <h3>Đơn nạp gần đây</h3>
-          ${w.orders.map(o => `<div class="card"><b>${esc(o.code)}</b> · ${methodLabel(o.method)} · <b>${fmt(o.amount_vnd)}đ</b> → ${fmt(o.total_credits)} credit
+          ${w.orders.map(o => `<div class="card"><b>${esc(o.code)}</b> · ${methodLabel(o.method)} · <b>${fmt(o.amount_vnd)}đ</b> ${icon('arrow-right')} ${fmt(o.total_credits)} credit
             <span class="badge">${orderStatusLabel(o.status)}</span><p class="muted">${esc(o.created_at)}${o.paid_at ? ' · Đã cộng credit: ' + esc(o.paid_at) : ''}</p>
-            ${['pending','awaiting_review'].includes(o.status) ? `<div class="actions"><button class="ghost" onclick="walletOrderAction(${o.id},'check')">🔄 Kiểm tra trạng thái</button>${o.method === 'bank' && o.status === 'pending' ? `<button onclick="walletOrderAction(${o.id},'transferred')">✅ Tôi đã chuyển khoản</button>` : ''}<button class="ghost btn-sm" onclick="walletOrderAction(${o.id},'cancel')">Hủy đơn</button></div>` : ''}
+            ${['pending','awaiting_review'].includes(o.status) ? `<div class="actions"><button class="ghost" onclick="walletOrderAction(${o.id},'check')">${icon('refresh-cw')} Kiểm tra trạng thái</button>${o.method === 'bank' && o.status === 'pending' ? `<button onclick="walletOrderAction(${o.id},'transferred')">${icon('circle-check')} Tôi đã chuyển khoản</button>` : ''}<button class="ghost btn-sm" onclick="walletOrderAction(${o.id},'cancel')">Hủy đơn</button></div>` : ''}
             </div>`).join('') || '<p class="muted">Chưa có đơn nạp nào.</p>'}
           <h3>Lịch sử giao dịch credit</h3>
-          <div class="card">${w.ledger.map(l => `<p class="ledger-row"><span>${l.delta > 0 ? '➕' : '➖'} <b>${l.delta > 0 ? '+' : ''}${fmt(l.delta)} credit</b> — ${esc(l.note || l.kind)}<br><small class="muted">${esc(l.created_at)}</small></span><span class="muted">Số dư: ${fmt(l.balance_after)}</span></p>`).join('') || '<p class="muted">Chưa có giao dịch.</p>'}</div>
+          <div class="card">${w.ledger.map(l => `<p class="ledger-row"><span>${l.delta > 0 ? '' : ''} <b>${l.delta > 0 ? '+' : ''}${fmt(l.delta)} credit</b> — ${esc(l.note || l.kind)}<br><small class="muted">${esc(l.created_at)}</small></span><span class="muted">Số dư: ${fmt(l.balance_after)}</span></p>`).join('') || '<p class="muted">Chưa có giao dịch.</p>'}</div>
           <p class="muted">Hoàn credit: dịch vụ lỗi/liên hệ sai được xét hoàn vào ví theo mục Hỏi đáp. Credit không quy đổi thành tiền mặt.</p>`;
         startOrderCountdowns();
       } else if (tab === 'faq') {
@@ -3786,13 +3997,13 @@ function clientApp() {
         <p><b>Hoàn credit:</b> liên hệ sai/không phản hồi hoặc dịch vụ lỗi được xét hoàn credit vào ví kèm minh chứng. Credit chỉ dùng trong BookAff, không quy đổi thành tiền mặt; chính sách hoàn tiền mặt (nếu có) sẽ được BookAff công bố riêng khi chốt.</p></div>
         <div class="card"><h3>Hồ sơ cộng đồng chưa xác thực là gì?</h3><p>Một số hồ sơ KOC/job live được tổng hợp từ nguồn công khai (group Facebook, TikTok), ghi rõ nguồn và chưa đăng ký BookAff. BookAff không hiển thị liên hệ của họ; hãy liên hệ qua link nguồn. Nếu đó là kênh của bạn, bấm "Đây là kênh của tôi — nhận hồ sơ" để gửi minh chứng.</p></div>
         <div class="card"><h3>Điều khoản sử dụng</h3><p>Không đăng thông tin sai sự thật, không mạo danh người khác, không spam. BookAff là nền tảng kết nối, không giữ tiền job và không chịu trách nhiệm về thỏa thuận/thanh toán giữa hai bên. Nội dung vi phạm có thể bị báo cáo và gỡ.</p></div>
-        <div class="card"><h3>Tiến độ hợp tác & báo cáo hiệu quả</h3><p>Sau khi chốt, hai bên cập nhật pipeline: đã gửi mẫu → KOC nộp draft → shop góp ý/sửa → đã đăng → hoàn thành. KOC nộp link video kèm views/đơn/GMV tự khai; số liệu chỉ hiện trên hồ sơ KOC sau khi nhà bán hàng xác nhận. Video đã xác nhận tự vào thư viện nội dung của KOC kèm quyền sử dụng đã ghi.</p></div>
+        <div class="card"><h3>Tiến độ hợp tác & báo cáo hiệu quả</h3><p>Sau khi chốt, hai bên cập nhật pipeline: đã gửi mẫu ${icon('arrow-right')} KOC nộp draft ${icon('arrow-right')} shop góp ý/sửa ${icon('arrow-right')} đã đăng ${icon('arrow-right')} hoàn thành. KOC nộp link video kèm views/đơn/GMV tự khai; số liệu chỉ hiện trên hồ sơ KOC sau khi nhà bán hàng xác nhận. Video đã xác nhận tự vào thư viện nội dung của KOC kèm quyền sử dụng đã ghi.</p></div>
         <div class="card"><h3>Cảnh báo việc/KOC phù hợp, lịch trống, giới thiệu bạn bè</h3><p>Trong Khu vực của tôi: KOC lưu cảnh báo ngành/hoa hồng/nhận live để nhận thông báo khi có sản phẩm/job live mới khớp; nhà bán hàng lưu tiêu chí để được báo khi có KOC mới khớp. KOC đánh dấu lịch trống nhận live trong 30 ngày tới, shop lọc KOC theo ngày trống ở mục KOC. Mỗi tài khoản có link giới thiệu riêng: bạn bè đăng ký qua link thì cả hai nhận thêm 5 credit.</p></div>
         <div class="card"><h3>Cài BookAff lên màn hình chính</h3><p>BookAff là web app (PWA): trên điện thoại, mở menu trình duyệt và chọn "Thêm vào màn hình chính" / "Cài đặt ứng dụng" để dùng như app.</p></div>
         <div class="card"><h3>Chống spam</h3><p>Đăng ký/đăng bài/nhắn tin có giới hạn tần suất theo tài khoản và IP; vượt giới hạn sẽ tạm khóa ít phút. Email/Zalo không hiển thị công khai.</p></div>
-        <div class="card"><h3>Liên hệ & CSKH</h3><p>Cần hỗ trợ đăng ký, đăng sản phẩm/job live, mở liên hệ, nạp credit hoặc báo lỗi? Nhắn trực tiếp cho BookAff qua Zalo hoặc Facebook, BookAff phản hồi sớm nhất có thể. Bấm nút <b>💬 CSKH</b> ở góc phải dưới màn hình để quét mã QR Zalo bằng điện thoại.</p>
-        <p><a href="https://zalo.me/0794348386" target="_blank" rel="noopener"><button class="btn-block" style="background:linear-gradient(135deg,#0068ff,#00a2ff)">💬 Chat Zalo · 0794348386</button></a></p>
-        <p><a href="https://m.me/61593267052822" target="_blank" rel="noopener"><button class="btn-block" style="background:linear-gradient(135deg,#1877f2,#0d5fd1)">📘 Chat Facebook / Messenger</button></a></p></div>
+        <div class="card"><h3>Liên hệ & CSKH</h3><p>Cần hỗ trợ đăng ký, đăng sản phẩm/job live, mở liên hệ, nạp credit hoặc báo lỗi? Nhắn trực tiếp cho BookAff qua Zalo hoặc Facebook, BookAff phản hồi sớm nhất có thể. Bấm nút <b>${icon('message-circle')} CSKH</b> ở góc phải dưới màn hình để quét mã QR Zalo bằng điện thoại.</p>
+        <p><a href="https://zalo.me/0794348386" target="_blank" rel="noopener"><button class="btn-block" style="background:linear-gradient(135deg,#0068ff,#00a2ff)">${icon('message-circle')} Chat Zalo · 0794348386</button></a></p>
+        <p><a href="https://m.me/61593267052822" target="_blank" rel="noopener"><button class="btn-block" style="background:linear-gradient(135deg,#1877f2,#0d5fd1)">${icon('book-open')} Chat Facebook / Messenger</button></a></p></div>
         <div class="card"><h3>Bảo mật</h3><p>Email và Zalo không hiển thị công khai. Zalo chỉ hiện cho người đã mở liên hệ hoặc đã chốt hợp tác. Mật khẩu được hash, phiên đăng nhập dùng cookie HttpOnly.</p></div>`;
       }
     } catch (e) { main.innerHTML = '<p class="error">' + esc(e.message) + '</p>'; }
@@ -3813,14 +4024,16 @@ function clientApp() {
     document.querySelectorAll('[id^="calc-out-"]').forEach(el => calcComm(+el.id.replace('calc-out-', ''), 'calc'));
   }
   let listPager = {};
-  function skeletonHtml(n) {
+  function skeletonHtml(n, kind) {
+    if (kind === 'products') return '<div class="grid grid-products" aria-busy="true">' + Array.from({ length: n || 6 }, () =>
+      '<div class="card p-card skeleton-card"><div class="p-top"><div class="sk p-thumb"></div><div class="p-main"><div class="sk sk-line" style="width:45%"></div><div class="sk sk-line"></div><div class="sk sk-line" style="width:70%"></div><div class="sk sk-line" style="width:55%;height:26px;border-radius:999px"></div></div></div><div class="p-foot"><div class="sk sk-line" style="width:30%;margin:0"></div><div class="sk sk-btn" style="width:130px;height:48px;margin:0"></div></div></div>').join('') + '</div>';
     return '<div class="grid" aria-busy="true">' + Array.from({ length: n || 6 }, () =>
       '<div class="card skeleton-card"><div class="sk sk-img"></div><div class="sk sk-line" style="width:70%"></div><div class="sk sk-line"></div><div class="sk sk-line" style="width:45%"></div><div class="sk sk-btn"></div></div>').join('') + '</div>';
   }
   function loadMoreHtml(kind, data, shown) {
     listPager[kind] = { offset: (data.offset || 0) + shown, total: data.total || shown, hasMore: !!data.has_more };
     return data.has_more
-      ? `<button class="btn-xl btn-block" id="load-more-${kind}" onclick="loadMore('${kind}')">⬇ Xem thêm (${shown}/${data.total})</button>`
+      ? `<button class="btn-xl btn-block" id="load-more-${kind}" onclick="loadMore('${kind}')">${icon('arrow-down')} Xem thêm (${shown}/${data.total})</button>`
       : (data.total > shown ? '' : '');
   }
   window.loadMore = async kind => {
@@ -3855,11 +4068,11 @@ function clientApp() {
       grid.insertAdjacentHTML('beforeend', items.map(cardFn).join(''));
       pager.offset += items.length; pager.hasMore = !!data.has_more;
       if (btn) {
-        if (data.has_more) { btn.disabled = false; btn.textContent = '⬇ Xem thêm (' + pager.offset + '/' + data.total + ')'; }
+        if (data.has_more) { btn.disabled = false; btn.textContent = 'Xem thêm (' + pager.offset + '/' + data.total + ')'; }
         else btn.remove();
       }
       enhanceInputs();
-    } catch (e) { if (btn) { btn.disabled = false; btn.textContent = '⬇ Xem thêm'; } toast(e.message); }
+    } catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'Xem thêm'; } toast(e.message); }
   };
   window.setTab = t => { tab = t; render(); };
   window.setSeason = s => { seasonFilter = s; render(); };
@@ -3900,7 +4113,7 @@ function clientApp() {
       <h2>Hồ sơ nhà bán hàng</h2>
       ${seller ? userCard(seller) : '<p class="muted">Không tìm thấy shop.</p>'}
       <h3>Sản phẩm của shop (${productsData.products.length})</h3>
-      <div class="grid">${productsData.products.map(productCard).join('') || '<p class="muted">Shop chưa đăng sản phẩm.</p>'}</div>
+      <div class="grid grid-products">${productsData.products.map(productCard).join('') || '<p class="muted">Shop chưa đăng sản phẩm.</p>'}</div>
       <h3>Job live của shop (${jobs.length})</h3>
       <div class="grid">${jobs.map(liveJobCard).join('') || '<p class="muted">Shop chưa đăng job live.</p>'}</div>`;
     window.scrollTo(0, 0);
@@ -3919,7 +4132,7 @@ function clientApp() {
       <label>Follower tối thiểu <input name="min_followers" type="number" value="0"></label>
       <label>Yêu cầu <input name="requirements" placeholder="Có kinh nghiệm live, nói rõ ràng..."></label>
       <label>Mô tả <input name="description"></label>
-      <button>🔴 Đăng job live tuyển host</button></form>`;
+      <button>${icon('radio')} Đăng job live tuyển host</button></form>`;
   };
   window.doLiveJob = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
     f.online = !!f.online;
@@ -3928,10 +4141,10 @@ function clientApp() {
     catch (e) {
       if (/Không đủ credit/.test(e.message)) {
         document.getElementById('modal-root').innerHTML = `<div class="modal-back" onclick="if(event.target===this)closeQuickView()"><div class="modal" role="dialog" aria-modal="true" style="text-align:center">
-          <div style="font-size:48px">🪙</div><h3>Chưa đủ credit để mở liên hệ</h3>
+          <div style="font-size:48px">${icon('coins')}</div><h3>Chưa đủ credit để mở liên hệ</h3>
           <p>Mở liên hệ cần <b>${unlockCost} credit</b>, ví của bạn còn <b>${fmt(me.credits || 0)} credit</b>.</p>
           <p class="muted">Gói gợi ý: nạp 50.000đ nhận 50 credit, hoặc 100.000đ nhận 105 credit (tặng thêm 5) qua VietQR.</p>
-          <button class="btn-xl btn-block" onclick="closeQuickView();setTab('wallet')">💳 Nạp tiền ngay bằng VietQR</button>
+          <button class="btn-xl btn-block" onclick="closeQuickView();setTab('wallet')">${icon('wallet')} Nạp tiền ngay bằng VietQR</button>
           <button class="ghost btn-block" onclick="closeQuickView()">Để sau</button></div></div>`;
       } else toast(e.message);
     } };
@@ -3955,7 +4168,7 @@ function clientApp() {
   window.showContents = async id => {
     const d = await api('/api/users/' + id);
     const el = document.getElementById('contents-' + id); if (!el) return;
-    el.innerHTML = '<p><b>🎬 Thư viện nội dung</b>' + (d.performance ? ' <span class="muted">(' + fmt(d.performance.confirmed_videos) + ' video hợp tác đã xác nhận · ' + fmt(d.performance.confirmed_orders) + ' đơn · GMV ' + fmt(d.performance.confirmed_gmv) + 'đ)</span>' : '') + '</p>' +
+    el.innerHTML = '<p><b>' + icon('clapperboard') + ' Thư viện nội dung</b>' + (d.performance ? ' <span class="muted">(' + fmt(d.performance.confirmed_videos) + ' video hợp tác đã xác nhận · ' + fmt(d.performance.confirmed_orders) + ' đơn · GMV ' + fmt(d.performance.confirmed_gmv) + 'đ)</span>' : '') + '</p>' +
       ((d.contents || []).map(c => `<div class="fb"><a href="${safeHref(c.video_url)}" target="_blank" rel="noopener">${esc(c.title || c.video_url)}</a>
         <span class="badge">${esc(c.source || '')}</span>
         ${c.product_name ? '<br><span class="muted">Sản phẩm: ' + esc(c.product_name) + '</span>' : ''}
@@ -3983,10 +4196,10 @@ function clientApp() {
     const critAll = { ...(criteria.seller || {}), ...(criteria.koc || {}) };
     const st = d.stats || {};
     const critHtml = (st.criteria_stats || []).filter(c => c.count).map(c =>
-      `<p>${esc(c.label)}: <b>⭐ ${c.avg}</b> <span class="muted">(${c.count} lượt)</span>
+      `<p>${esc(c.label)}: <b>${icon('star')} ${c.avg}</b> <span class="muted">(${c.count} lượt)</span>
        <span style="display:inline-block;vertical-align:middle;background:#eef0f3;border-radius:999px;width:130px;height:10px;overflow:hidden"><span style="display:block;background:#fe2c55;height:100%;width:${c.avg / 5 * 100}%"></span></span></p>`).join('');
-    const distHtml = st.distribution ? '<p class="muted">Phân bổ sao: ' + [5,4,3,2,1].map(v => v + '⭐ ' + (st.distribution[v] || 0)).join(' · ') + '</p>' : '';
-    $('#fb-' + id).innerHTML = `<p><b>⭐ Feedback</b> — ${stars(st.rating)} (${st.feedback_count || 0})${st.want_again_pct != null ? ', ' + st.want_again_pct + '% muốn hợp tác lại' : ''}${st.helpful_total ? ' · 👍 ' + st.helpful_total + ' lượt thấy hữu ích' : ''}</p>
+    const distHtml = st.distribution ? '<p class="muted">Phân bổ sao: ' + [5,4,3,2,1].map(v => v + '' + (st.distribution[v] || 0)).join(' · ') + '</p>' : '';
+    $('#fb-' + id).innerHTML = `<p><b>${icon('star')} Feedback</b> — ${stars(st.rating)} (${st.feedback_count || 0})${st.want_again_pct != null ? ', ' + st.want_again_pct + '% muốn hợp tác lại' : ''}${st.helpful_total ? '· ' + st.helpful_total + ' lượt thấy hữu ích' : ''}</p>
       ${critHtml}${distHtml}
       <form class="filters" onsubmit="return filterFeedbacks(event,${id})">
         <select name="from_role"><option value="">Mọi vai đánh giá</option>
@@ -4001,15 +4214,15 @@ function clientApp() {
           <option value="lowest" ${f.sort === 'lowest' ? 'selected' : ''}>Sao thấp nhất</option>
           <option value="oldest" ${f.sort === 'oldest' ? 'selected' : ''}>Cũ nhất</option></select>
         <button class="ghost">Lọc feedback</button></form>` +
-      (d.feedbacks.map(x => `<div class="fb"><span class="badge">Đã hợp tác thật</span> <b>${esc(x.from_name)}</b> (${x.from_role === 'seller' ? 'Nhà bán hàng' : 'KOC'}) · ${esc(x.product_name)} · ⭐ ${x.avg}
+      (d.feedbacks.map(x => `<div class="fb"><span class="badge">Đã hợp tác thật</span> <b>${esc(x.from_name)}</b> (${x.from_role === 'seller' ? 'Nhà bán hàng' : 'KOC'}) · ${esc(x.product_name)} · ${icon('star')} ${x.avg}
         <br><span class="muted">${esc(x.created_at || '')}${x.edited_at ? ' · đã sửa' : ''}</span><br>
         ${Object.entries(x.ratings).map(([k, v]) => esc(critAll[k] || k) + ': ' + v + ' sao').join(' · ')}<br>${esc(x.comment || '')}
         <br><span class="muted">Muốn hợp tác lại: ${x.want_again ? 'Có' : 'Không'}</span>
-        ${x.reply ? '<div style="background:#f9fafb;border-radius:10px;padding:10px;margin-top:8px">💬 <b>Phản hồi của người được đánh giá:</b> ' + esc(x.reply) + '</div>' : ''}
-        <br>${me && me.id !== x.from_user ? `<button class="ghost btn-sm" onclick="helpfulFeedback(${x.id},${id})">${x.my_helpful ? '👍 Đã thấy hữu ích' : '👍 Hữu ích'} (${x.helpful_count || 0})</button>` : `<span class="muted">👍 ${x.helpful_count || 0} lượt hữu ích</span>`}
+        ${x.reply ? '<div style="background:#f9fafb;border-radius:10px;padding:10px;margin-top:8px">' + icon('message-circle') + ' <b>Phản hồi của người được đánh giá:</b> ' + esc(x.reply) + '</div>' : ''}
+        <br>${me && me.id !== x.from_user ? `<button class="ghost btn-sm" onclick="helpfulFeedback(${x.id},${id})">${x.my_helpful ? 'Đã thấy hữu ích' : 'Hữu ích'} (${x.helpful_count || 0})</button>` : `<span class="muted">${icon('thumbs-up')} ${x.helpful_count || 0} lượt hữu ích</span>`}
         ${me && me.id === id ? `<form class="filters" onsubmit="return replyFeedback(event,${x.id},${id})">
           <input name="reply" required placeholder="Phản hồi công khai của bạn..." value="${esc(x.reply || '')}" style="flex:1;min-width:200px">
-          <button class="ghost">${x.reply ? 'Cập nhật phản hồi' : '💬 Phản hồi'}</button></form>` : ''}
+          <button class="ghost">${x.reply ? 'Cập nhật phản hồi' : 'Phản hồi'}</button></form>` : ''}
         ${me && me.id !== x.from_user ? `<button class="ghost btn-sm" onclick="reportFeedback(${x.id})">Báo cáo sai sự thật</button>` : ''}</div>`).join('')
         || '<p class="muted">Chưa có feedback công khai phù hợp bộ lọc. Feedback chỉ hiện khi đủ hai bên gửi sau hợp tác thật.</p>');
   };
@@ -4037,9 +4250,9 @@ function clientApp() {
       ? `<h2>Đăng nhập</h2>${socialButtonsHtml(role)}<form class="form" onsubmit="return doLogin(event)">
            <label>Email <input name="email" type="email" required></label>
            <label>Mật khẩu <input name="password" type="password" required></label>
-           <button>➜ Đăng nhập</button></form>`
+           <button>${icon('arrow-right')} Đăng nhập</button></form>`
       : `<h2>Đăng ký</h2>${socialButtonsHtml(role)}<form class="form" onsubmit="return doRegister(event)">
-           <label>Tôi là <select name="role"><option value="seller" ${role === 'seller' ? 'selected' : ''}>🛍️ Nhà bán hàng</option><option value="koc" ${role === 'koc' ? 'selected' : ''}>🎬 KOC</option></select></label>
+           <label>Tôi là <select name="role"><option value="seller" ${role === 'seller' ? 'selected' : ''}>${icon('shopping-bag')} Nhà bán hàng</option><option value="koc" ${role === 'koc' ? 'selected' : ''}>${icon('clapperboard')} KOC</option></select></label>
            <label>Tên hiển thị <input name="name" required></label>
            <label>Email <input name="email" type="email" required></label>
            <label>Mật khẩu <input name="password" type="password" required minlength="6"></label>
@@ -4051,9 +4264,9 @@ function clientApp() {
            <label>GMV 30 ngày (đ) <input name="gmv" type="number" value="0"></label>
            <label>Zalo (ẩn, chỉ hiện khi mở liên hệ/hợp tác) <input name="zalo"></label>
            <label>Giới thiệu <input name="bio"></label>
-           <label><input type="checkbox" name="accepts_live"> 🔴 Tôi là KOC và có nhận livestream (nhận job live)</label>
+           <label><input type="checkbox" name="accepts_live"> ${icon('radio')} Tôi là KOC và có nhận livestream (nhận job live)</label>
            <label>Mã giới thiệu (nếu có — cả hai nhận thêm 5 credit) <input name="ref" value="${esc(refCode)}" placeholder="Ví dụ BA1A2B3"></label>
-           <button>🚀 Đăng ký ngay — tặng 10 credit</button></form>`;
+           <button>${icon('rocket')} Đăng ký ngay — tặng 10 credit</button></form>`;
   };
   window.doLogin = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target));
     post('/api/login', f).then(r => { me = r.user; tab = 'dashboard'; render(); }).catch(e => toast(e.message)); return false; };
@@ -4066,7 +4279,7 @@ function clientApp() {
   window.showProfile = async () => {
     const prefs = me.notify_prefs || {};
     const prefLabels = { messages: 'Tin nhắn', invites: 'Lời mời / duyệt ứng tuyển', feedback: 'Feedback', alerts: 'Cảnh báo việc/KOC phù hợp', live: 'Nhắc lịch live', referral: 'Giới thiệu bạn bè', unlock: 'Mở liên hệ', system: 'Hệ thống (claim, hoàn credit, báo cáo)' };
-    $('#main').innerHTML = `<h2>👤 Hồ sơ của tôi</h2>
+    $('#main').innerHTML = `<h2>${icon('user')} Hồ sơ của tôi</h2>
       <div id="profile-completeness" class="card">Đang tải mức hoàn thiện hồ sơ...</div>
       <form class="form" style="max-width:none" onsubmit="return doProfile(event)">
       <h3>1️⃣ Thông tin cơ bản</h3>
@@ -4081,7 +4294,7 @@ function clientApp() {
       <label>View trung bình (tự khai) <input name="avg_views" type="number" min="0" value="${me.avg_views || 0}"></label>
       <label>GMV 30 ngày — đ (tự khai) <input name="gmv" type="number" min="0" value="${me.gmv || 0}"></label>
       <p class="muted">Số liệu bạn tự cập nhật sẽ gắn nhãn “Số liệu tự khai” trên hồ sơ. Hiệu quả đã xác nhận chỉ tính từ báo cáo được nhà bán hàng xác nhận.</p>
-      ${me.role === 'koc' ? `<label><input type="checkbox" name="accepts_live" ${me.accepts_live ? 'checked' : ''}> 🔴 Tôi có nhận livestream (nhận job live)</label>
+      ${me.role === 'koc' ? `<label><input type="checkbox" name="accepts_live" ${me.accepts_live ? 'checked' : ''}> ${icon('radio')} Tôi có nhận livestream (nhận job live)</label>
       <p class="muted">Lịch trống nhận live: đánh dấu trong <button type="button" class="ghost btn-sm" onclick="setTab('dashboard')">Khu vực của tôi</button></p>` : ''}
       <h3>3️⃣ Liên hệ & hiển thị</h3>
       <label>Zalo <input name="zalo" value="${esc(me.zalo || '')}" placeholder="Số Zalo của bạn"></label>
@@ -4093,8 +4306,8 @@ function clientApp() {
       <label>% hoa hồng mặc định <input name="default_commission" type="number" min="0" max="100" step="0.1" value="${me.default_commission || 0}"></label>
       <label>% ads mặc định <input name="default_ads" type="number" min="0" max="100" step="0.1" value="${me.default_ads || 0}"></label>
       <label>Chính sách hợp tác <textarea name="policy_note" rows="3" placeholder="Gửi mẫu miễn phí, thanh toán hoa hồng qua TikTok Shop, hỗ trợ Spark Ads...">${esc(me.policy_note || '')}</textarea></label>` : ''}
-      <button class="btn-xl">💾 Lưu hồ sơ</button></form>
-      <div class="form" style="max-width:none"><h3>🖼️ Ảnh đại diện & ảnh bìa</h3>
+      <button class="btn-xl">${icon('save')} Lưu hồ sơ</button></form>
+      <div class="form" style="max-width:none"><h3>${icon('image')} Ảnh đại diện & ảnh bìa</h3>
       ${me.avatar_url ? `<p><img src="${esc(me.avatar_url)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:50%"></p>` : ''}
       <label>Ảnh đại diện${me.role === 'seller' ? ' / logo shop' : ''} (JPG/PNG/WebP, tối đa 5MB, hiển thị cắt tròn)
       <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="uploadAvatar(this)"></label>
@@ -4102,42 +4315,42 @@ function clientApp() {
       <label>Ảnh bìa trang hồ sơ chia sẻ (JPG/PNG/WebP, tối đa 5MB)
       <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="uploadCover(this)"></label>
       <p>Trang hồ sơ công khai: <a href="/u/${me.id}" target="_blank">/u/${me.id}</a>
-      <button class="ghost" onclick="copyShare('/u/${me.id}')">🔗 Copy link chia sẻ</button>
-      <a href="/u/${me.id}" target="_blank"><button class="ghost" type="button">🖨️ Mở trang in / QR hồ sơ</button></a></p></div>
-      <div class="card"><h3>👀 Xem trước như người ngoài thấy</h3>
+      <button class="ghost" onclick="copyShare('/u/${me.id}')">${icon('share-2')} Copy link chia sẻ</button>
+      <a href="/u/${me.id}" target="_blank"><button class="ghost" type="button">${icon('printer')} Mở trang in / QR hồ sơ</button></a></p></div>
+      <div class="card"><h3>${icon('eye')} Xem trước như người ngoài thấy</h3>
       <p class="muted">Đây là thẻ hồ sơ người khác nhìn thấy (không có email, Zalo chỉ hiện nếu bạn để công khai).</p>
       <div id="profile-preview">Đang tải...</div></div>
-      ${me.role === 'koc' ? `<h3>🎬 Thư viện nội dung của tôi</h3><div id="my-contents">Đang tải...</div>
+      ${me.role === 'koc' ? `<h3>${icon('clapperboard')} Thư viện nội dung của tôi</h3><div id="my-contents">Đang tải...</div>
       <form class="form" onsubmit="return doContent(event)">
         <label>Link video TikTok <input name="video_url" required placeholder="https://www.tiktok.com/@.../video/..."></label>
         <label>Tiêu đề <input name="title"></label>
         <label>Sản phẩm/thương hiệu <input name="product_name"></label>
         <label>Quyền dùng nội dung <input name="rights_note" placeholder="Shop được chạy Spark Ads 30 ngày..."></label>
         <button>Thêm video vào thư viện</button></form>` : ''}
-      ${me.role === 'koc' ? `<h3>💰 Gói dịch vụ của tôi</h3><div id="my-packages">Đang tải...</div>
+      ${me.role === 'koc' ? `<h3>${icon('banknote')} Gói dịch vụ của tôi</h3><div id="my-packages">Đang tải...</div>
       <form class="form" onsubmit="return doPackage(event)">
         <label>Tên gói <input name="title" required placeholder="1 video review gắn giỏ hàng"></label>
-        <label>Loại <select name="kind"><option value="video">🎬 Video review</option><option value="live">🔴 Ca livestream</option><option value="combo">📦 Combo</option><option value="khac">✨ Khác</option></select></label>
+        <label>Loại <select name="kind"><option value="video">${icon('clapperboard')} Video review</option><option value="live">${icon('radio')} Ca livestream</option><option value="combo">${icon('package')} Combo</option><option value="khac">${icon('sparkles')} Khác</option></select></label>
         <label>Giá (đ) <input name="price" type="number" value="300000"></label>
         <label>Thời gian giao (ngày) <input name="delivery_days" type="number" value="3"></label>
         <label>Mô tả gói <input name="description" placeholder="Video 45s, gắn giỏ, sửa 1 lần..."></label>
         <button>Thêm gói dịch vụ</button></form>` : ''}
-      <div class="card"><h3>🕘 Lịch sử cập nhật hồ sơ</h3><div id="profile-history">Đang tải...</div></div>
-      <form class="form" onsubmit="return doNotifyPrefs(event)"><h3>🔔 Cài đặt thông báo</h3>
+      <div class="card"><h3>${icon('clock')} Lịch sử cập nhật hồ sơ</h3><div id="profile-history">Đang tải...</div></div>
+      <form class="form" onsubmit="return doNotifyPrefs(event)"><h3>${icon('bell')} Cài đặt thông báo</h3>
       ${Object.entries(prefLabels).map(([k, label]) => `<label><input type="checkbox" name="${k}" ${prefs[k] !== false ? 'checked' : ''}> ${label}</label>`).join('')}
       <button>Lưu cài đặt thông báo</button></form>
-      <div class="form" style="max-width:none"><h3>🔗 Đăng nhập bằng Google / Facebook</h3>
-      <p>${(authStatus.linked_providers || []).includes('google') ? '✅ Đã liên kết Google' : 'Chưa liên kết Google'} ·
-         ${(authStatus.linked_providers || []).includes('facebook') ? '✅ Đã liên kết Facebook' : 'Chưa liên kết Facebook'}</p>
+      <div class="form" style="max-width:none"><h3>${icon('share-2')} Đăng nhập bằng Google / Facebook</h3>
+      <p>${(authStatus.linked_providers || []).includes('google') ? 'Đã liên kết Google' : 'Chưa liên kết Google'} ·
+         ${(authStatus.linked_providers || []).includes('facebook') ? 'Đã liên kết Facebook' : 'Chưa liên kết Facebook'}</p>
       <p class="muted">Liên kết xong, lần sau bấm Đăng nhập bằng Google/Facebook là vào đúng tài khoản này.</p>
       <a class="btn-social btn-google" href="/auth/google/start"><span class="social-ico google-ico">G</span> ${(authStatus.linked_providers || []).includes('google') ? 'Đã liên kết Google' : 'Liên kết Google'}</a>
       <a class="btn-social btn-facebook" href="/auth/facebook/start"><span class="social-ico">f</span> ${(authStatus.linked_providers || []).includes('facebook') ? 'Đã liên kết Facebook' : 'Liên kết Facebook'}</a></div>
-      <form class="form" onsubmit="return doChangePassword(event)"><h3>🔐 Đổi mật khẩu</h3>
+      <form class="form" onsubmit="return doChangePassword(event)"><h3>${icon('lock')} Đổi mật khẩu</h3>
       ${(authStatus.linked_providers || []).length ? '<p class="muted">Tài khoản đăng nhập bằng Google/Facebook: để trống mật khẩu hiện tại nếu bạn chưa từng đặt mật khẩu.</p>' : ''}
       <label>Mật khẩu hiện tại <input name="current_password" type="password" autocomplete="current-password"></label>
       <label>Mật khẩu mới <input name="new_password" type="password" required minlength="6" autocomplete="new-password"></label>
       <button>Đổi mật khẩu</button></form>
-      <form class="form" onsubmit="return doDeleteAccount(event)"><h3>⚠️ Xóa tài khoản</h3>
+      <form class="form" onsubmit="return doDeleteAccount(event)"><h3>${icon('triangle-alert')} Xóa tài khoản</h3>
       <p class="muted">Tài khoản sẽ bị ẩn khỏi BookAff, sản phẩm/job live đóng, không đăng nhập lại được. Feedback hợp tác thật cũ giữ ẩn danh. Gõ <b>XOA</b> và nhập mật khẩu để xác nhận.</p>
       <label>Gõ XOA để xác nhận <input name="confirm" required placeholder="XOA"></label>
       <label>Mật khẩu <input name="password" type="password" autocomplete="current-password"></label>
@@ -4147,14 +4360,14 @@ function clientApp() {
       const d = await api('/api/profile/preview');
       const ob = d.onboarding;
       const comp = document.getElementById('profile-completeness');
-      if (comp && ob) comp.innerHTML = `<h3>🚀 Hoàn thiện hồ sơ: ${ob.percent}% (${ob.done}/${ob.total})</h3>
+      if (comp && ob) comp.innerHTML = `<h3>${icon('rocket')} Hoàn thiện hồ sơ: ${ob.percent}% (${ob.done}/${ob.total})</h3>
         <div style="background:#eef0f3;border-radius:999px;height:14px;overflow:hidden"><div style="background:#fe2c55;height:100%;width:${ob.percent}%"></div></div>
-        ${ob.next_step ? '<p>👉 Bước tiếp theo: <b>' + esc(ob.next_step.label) + '</b> — ' + esc(ob.next_step.hint) + '</p>' : '<p>🎉 Hồ sơ đã hoàn thiện 100%!</p>'}
-        <p>${ob.items.map(i => `<span class="badge" style="${i.done ? 'background:#dcfce7;color:#15803d' : 'background:#f3f4f6;color:#6b7280'}">${i.done ? '✓' : '○'} ${esc(i.label)}</span>`).join(' ')}</p>`;
+        ${ob.next_step ? '<p>' + icon('arrow-right') + ' Bước tiếp theo: <b>' + esc(ob.next_step.label) + '</b> — ' + esc(ob.next_step.hint) + '</p>' : '<p>' + icon('sparkles') + ' Hồ sơ đã hoàn thiện 100%!</p>'}
+        <p>${ob.items.map(i => `<span class="badge" style="${i.done ? 'background:#dcfce7;color:#15803d' : 'background:#f3f4f6;color:#6b7280'}">${i.done ? '' : '○'} ${esc(i.label)}</span>`).join(' ')}</p>`;
       const pv = document.getElementById('profile-preview');
       if (pv && d.preview) pv.innerHTML = '<div class="grid">' + userCard(d.preview) + '</div>';
       const hist = document.getElementById('profile-history');
-      if (hist) hist.innerHTML = (d.history || []).map(h => `<p>🕘 <span class="muted">${esc(h.created_at)}</span> — Đã cập nhật: <b>${esc(h.changes)}</b></p>`).join('') || '<p class="muted">Chưa có lịch sử cập nhật.</p>';
+      if (hist) hist.innerHTML = (d.history || []).map(h => `<p>${icon('clock')} <span class="muted">${esc(h.created_at)}</span> — Đã cập nhật: <b>${esc(h.changes)}</b></p>`).join('') || '<p class="muted">Chưa có lịch sử cập nhật.</p>';
     } catch (e) {}
   };
   window.doNotifyPrefs = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const prefs = {};
@@ -4201,7 +4414,7 @@ function clientApp() {
     if (!target) return;
     const val = (k, d) => esc(p[k] ?? d ?? '');
     target.innerHTML = `<form class="form" style="max-width:none" onsubmit="return doProduct(event, ${p.id || 0})" oninput="previewProduct(this)">
-      <h3>${p.id ? '✏️ Sửa sản phẩm' : '➕ Đăng sản phẩm tuyển KOC'}</h3>
+      <h3>${p.id ? 'Sửa sản phẩm' : 'Đăng sản phẩm tuyển KOC'}</h3>
       <p class="muted">Chỉ cần điền phần chính là đăng được. Sản phẩm <b>hiện ngay ở mục Sản phẩm, không chờ admin duyệt</b>. Bạn tự sửa, đóng/mở lại, nhân bản bất cứ lúc nào trong Khu vực của tôi.</p>
       <label>Tên sản phẩm * <input name="name" required value="${val('name')}" placeholder="Áo hoodie nỉ bông dày dặn..."></label>
       <label>Ảnh sản phẩm (JPG/PNG/WebP, tối đa 5MB) <input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="previewProduct(this.form)"></label>
@@ -4210,11 +4423,11 @@ function clientApp() {
       <label>Giá bán (đ) <input name="price" type="number" min="0" value="${val('price', 0)}"></label>
       <label>% hoa hồng cho KOC * <input name="commission" type="number" min="0" max="100" step="0.1" required value="${val('commission', me.default_commission || 10)}"></label>
       <label>% ads hỗ trợ KOC <input name="ads_percent" type="number" min="0" max="100" step="0.1" value="${val('ads_percent', me.default_ads || 5)}"></label>
-      <div class="card" style="background:#f9fafb"><b>👁️ Xem trước thẻ sản phẩm</b><div id="product-preview"></div></div>
-      <details class="advanced-box" ${p.id ? 'open' : ''}><summary>⚙️ Phần nâng cao (mùa, mẫu miễn phí, Spark Ads, yêu cầu...) — bấm để mở</summary>
+      <div class="card" style="background:#f9fafb"><b>${icon('eye')} Xem trước thẻ sản phẩm</b><div id="product-preview"></div></div>
+      <details class="advanced-box" ${p.id ? 'open' : ''}><summary>${icon('settings')} Phần nâng cao (mùa, mẫu miễn phí, Spark Ads, yêu cầu...) — bấm để mở</summary>
       <label>Mùa bán <select name="season">${Object.entries(seasons).map(([k, v]) => `<option value="${k}" ${p.season === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-      <label><input type="checkbox" name="free_sample" ${p.free_sample ? 'checked' : ''}> 🎁 Gửi mẫu miễn phí cho KOC</label>
-      <label><input type="checkbox" name="spark" ${p.spark ? 'checked' : ''}> ✨ Hỗ trợ Spark Ads</label>
+      <label><input type="checkbox" name="free_sample" ${p.free_sample ? 'checked' : ''}> ${icon('gift')} Gửi mẫu miễn phí cho KOC</label>
+      <label><input type="checkbox" name="spark" ${p.spark ? 'checked' : ''}> ${icon('sparkles')} Hỗ trợ Spark Ads</label>
       <label>Số KOC cần <input name="koc_needed" type="number" min="1" value="${val('koc_needed', 5)}"></label>
       <label>Follower tối thiểu của KOC <input name="min_followers" type="number" min="0" value="${val('min_followers', 0)}"></label>
       <label>Lượt đã bán <input name="sold" type="number" min="0" value="${val('sold', 0)}"></label>
@@ -4226,7 +4439,7 @@ function clientApp() {
       <label>Quyền dùng nội dung <input name="content_rights" value="${val('content_rights')}" placeholder="Shop được chạy Spark Ads 30 ngày..."></label>
       <label>Mô tả <textarea name="description" rows="3" placeholder="Giới thiệu sản phẩm, điểm bán hàng...">${val('description')}</textarea></label>
       </details>
-      <button class="btn-xl">${p.id ? '💾 Lưu thay đổi — cập nhật ngay' : '🚀 Đăng sản phẩm ngay — không chờ duyệt'}</button></form>`;
+      <button class="btn-xl">${p.id ? 'Lưu thay đổi — cập nhật ngay' : 'Đăng sản phẩm ngay — không chờ duyệt'}</button></form>`;
     const form = target.querySelector('form');
     if (form) previewProduct(form);
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -4241,7 +4454,7 @@ function clientApp() {
       <p class="muted">Ngành: ${esc(fd.get('category') || 'Chưa rõ')} · Nhà bán hàng: <b>${esc(me.name)}</b></p>
       <p>Giá: <b>${fmt(+fd.get('price') || 0)}đ</b></p>
       <p style="font-size:16px">Hoa hồng: <b style="color:#fe2c55">${esc(fd.get('commission') || 0)}%</b> · Ads: <b style="color:#2563eb">${esc(fd.get('ads_percent') || 0)}%</b></p>
-      <p>${fd.get('free_sample') ? '✅ Mẫu miễn phí' : 'Không gửi mẫu'} · ${fd.get('spark') ? '✅ Hỗ trợ Spark Ads' : 'Không Spark Ads'} · Cần ${esc(fd.get('koc_needed') || 5)} KOC</p>`;
+      <p>${fd.get('free_sample') ? 'Mẫu miễn phí' : 'Không gửi mẫu'} · ${fd.get('spark') ? 'Hỗ trợ Spark Ads' : 'Không Spark Ads'} · Cần ${esc(fd.get('koc_needed') || 5)} KOC</p>`;
   };
   window.editMyProduct = id => {
     const p = (window.__myProducts || []).find(x => x.id === id);
@@ -4309,10 +4522,10 @@ const SUPPORT_ZALO_URL = 'https://zalo.me/0794348386';
 const SUPPORT_FB_URL = 'https://m.me/61593267052822'; // Messenger Nguyen Quang Hung (fb_user_id tu facebook-cli me)
 const SUPPORT_QR_SVG = '<svg class="cskh-qr-svg" viewBox="-4 -4 33 33" width="168" height="168" role="img" aria-label="Mã QR mở Zalo BookAff 0794348386"><rect x="-4" y="-4" width="33" height="33" fill="#fff"/><path d="M0 0h7v1h-7zM9 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM18 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM9 1h7v1h-7zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM8 2h4v1h-4zM14 2h2v1h-2zM18 2h1v1h-1zM20 2h3v1h-3zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h3v1h-3zM15 3h2v1h-2zM18 3h1v1h-1zM20 3h3v1h-3zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM8 4h1v1h-1zM10 4h1v1h-1zM13 4h2v1h-2zM18 4h1v1h-1zM20 4h3v1h-3zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM10 5h3v1h-3zM15 5h2v1h-2zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h7v1h-7zM8 7h2v1h-2zM11 7h1v1h-1zM14 7h1v1h-1zM16 7h1v1h-1zM0 8h1v1h-1zM2 8h5v1h-5zM12 8h2v1h-2zM18 8h5v1h-5zM0 9h1v1h-1zM4 9h2v1h-2zM8 9h5v1h-5zM14 9h1v1h-1zM19 9h1v1h-1zM23 9h1v1h-1zM0 10h4v1h-4zM6 10h2v1h-2zM9 10h1v1h-1zM14 10h3v1h-3zM18 10h1v1h-1zM20 10h2v1h-2zM23 10h2v1h-2zM1 11h1v1h-1zM4 11h2v1h-2zM10 11h3v1h-3zM15 11h4v1h-4zM20 11h1v1h-1zM24 11h1v1h-1zM0 12h4v1h-4zM5 12h2v1h-2zM8 12h2v1h-2zM12 12h2v1h-2zM15 12h1v1h-1zM17 12h4v1h-4zM22 12h3v1h-3zM0 13h1v1h-1zM3 13h2v1h-2zM7 13h1v1h-1zM12 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM19 13h1v1h-1zM21 13h1v1h-1zM23 13h1v1h-1zM0 14h1v1h-1zM4 14h5v1h-5zM12 14h2v1h-2zM15 14h3v1h-3zM19 14h3v1h-3zM23 14h2v1h-2zM0 15h1v1h-1zM4 15h1v1h-1zM7 15h2v1h-2zM11 15h1v1h-1zM14 15h3v1h-3zM18 15h3v1h-3zM24 15h1v1h-1zM0 16h1v1h-1zM3 16h4v1h-4zM8 16h2v1h-2zM13 16h1v1h-1zM16 16h5v1h-5zM22 16h1v1h-1zM8 17h5v1h-5zM14 17h3v1h-3zM20 17h2v1h-2zM0 18h7v1h-7zM12 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM22 18h3v1h-3zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h2v1h-2zM12 19h1v1h-1zM16 19h1v1h-1zM20 19h2v1h-2zM0 20h1v1h-1zM2 20h3v1h-3zM6 20h1v1h-1zM8 20h1v1h-1zM11 20h1v1h-1zM13 20h1v1h-1zM15 20h6v1h-6zM22 20h1v1h-1zM0 21h1v1h-1zM2 21h3v1h-3zM6 21h1v1h-1zM8 21h11v1h-11zM20 21h5v1h-5zM0 22h1v1h-1zM2 22h3v1h-3zM6 22h1v1h-1zM8 22h1v1h-1zM16 22h1v1h-1zM21 22h2v1h-2zM24 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h4v1h-4zM15 23h3v1h-3zM19 23h3v1h-3zM24 23h1v1h-1zM0 24h7v1h-7zM8 24h3v1h-3zM13 24h1v1h-1zM15 24h1v1h-1zM17 24h1v1h-1zM19 24h6v1h-6z" fill="#16181d"/></svg>'; // QR tu tao local (segno), giai ma kiem chung = https://zalo.me/0794348386
 const SUPPORT_CSS = `
-#cskh-btn{position:fixed;right:18px;bottom:20px;z-index:72;min-height:56px;padding:14px 20px;border:0;border-radius:999px;background:linear-gradient(135deg,#0068ff,#00a2ff);color:#fff;font:800 16px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;cursor:pointer;box-shadow:0 12px 28px rgba(0,104,255,.45);display:inline-flex;align-items:center;gap:8px}
+#cskh-btn{position:fixed;right:18px;bottom:20px;z-index:72;min-height:56px;padding:14px 20px;border:0;border-radius:999px;background:linear-gradient(135deg,#0068ff,#00a2ff);color:#fff;font:700 16px 'Be Vietnam Pro',system-ui,sans-serif;cursor:pointer;box-shadow:0 12px 28px rgba(0,104,255,.45);display:inline-flex;align-items:center;gap:8px}
 #cskh-btn:hover{filter:brightness(1.07)}
 body.has-fab #cskh-btn{bottom:96px}
-#cskh-panel{position:fixed;right:18px;bottom:88px;z-index:73;width:min(340px,calc(100vw - 24px));max-height:calc(100dvh - 120px);overflow:auto;background:#fff;color:#16181d;border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.35);padding:20px;display:none;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+#cskh-panel{position:fixed;right:18px;bottom:88px;z-index:73;width:min(340px,calc(100vw - 24px));max-height:calc(100dvh - 120px);overflow:auto;background:#fff;color:#16181d;border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.35);padding:20px;display:none;font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
 body.has-fab #cskh-panel{bottom:164px}
 #cskh-panel.open{display:block}
 #cskh-panel h3{margin:0 36px 6px 0;font-size:21px}
@@ -4321,7 +4534,7 @@ body.has-fab #cskh-panel{bottom:164px}
 .cskh-action{display:flex;align-items:center;justify-content:center;gap:8px;min-height:58px;padding:14px 16px;border-radius:15px;color:#fff!important;text-decoration:none;font-weight:800;font-size:16.5px;text-align:center;margin:10px 0}
 .cskh-zalo{background:linear-gradient(135deg,#0068ff,#00a2ff);box-shadow:0 8px 20px rgba(0,104,255,.35)}
 .cskh-fb{background:linear-gradient(135deg,#1877f2,#0d5fd1);box-shadow:0 8px 20px rgba(24,119,242,.35)}
-.cskh-copy{width:100%;min-height:48px;padding:11px 14px;border:1.5px solid #d1d5db;border-radius:13px;background:#fff;color:#16181d;font:700 15px system-ui,sans-serif;cursor:pointer}
+.cskh-copy{width:100%;min-height:48px;padding:11px 14px;border:1.5px solid #d1d5db;border-radius:13px;background:#fff;color:#16181d;font:600 15px 'Be Vietnam Pro',system-ui,sans-serif;cursor:pointer}
 .cskh-qr{text-align:center;margin-top:16px;padding-top:14px;border-top:1px solid #eef0f3}
 .cskh-qr-svg{border-radius:12px;border:1px solid #e5e7eb;background:#fff;max-width:100%;height:auto}
 .cskh-qr p{margin:8px 0 0;color:#6b7280;font-size:13.5px}
@@ -4341,20 +4554,20 @@ html[data-theme="dark"] .cskh-qr{border-top-color:#2a2e37}
 @media print{#cskh-btn,#cskh-panel{display:none!important}}
 `;
 function supportWidgetHtml() {
-  return `<button id="cskh-btn" type="button" onclick="toggleSupport()" aria-expanded="false" aria-controls="cskh-panel" aria-label="Mở hỗ trợ BookAff qua Zalo hoặc Facebook">💬 CSKH</button>
+  return `<button id="cskh-btn" type="button" onclick="toggleSupport()" aria-expanded="false" aria-controls="cskh-panel" aria-label="Mở hỗ trợ BookAff qua Zalo hoặc Facebook">${lucide('headset')} CSKH</button>
 <div id="cskh-panel" role="dialog" aria-label="Hỗ trợ BookAff">
-  <button id="cskh-close" type="button" onclick="toggleSupport()" aria-label="Đóng hỗ trợ">✕</button>
-  <h3>💬 Hỗ trợ BookAff</h3>
+  <button id="cskh-close" type="button" onclick="toggleSupport()" aria-label="Đóng hỗ trợ">${lucide('x')}</button>
+  <h3>${lucide('headset')} Hỗ trợ BookAff</h3>
   <p class="cskh-sub">Nhắn tin, BookAff phản hồi sớm nhất có thể.</p>
-  <a class="cskh-action cskh-zalo" href="${SUPPORT_ZALO_URL}" target="_blank" rel="noopener">💬 Chat Zalo · ${SUPPORT_ZALO_PHONE}</a>
-  <button class="cskh-copy" type="button" onclick="copySupportPhone(this)">📋 Sao chép số Zalo</button>
-  <a class="cskh-action cskh-fb" href="${SUPPORT_FB_URL}" target="_blank" rel="noopener">📘 Chat Facebook / Messenger</a>
+  <a class="cskh-action cskh-zalo" href="${SUPPORT_ZALO_URL}" target="_blank" rel="noopener">${lucide('message-circle')} Chat Zalo · ${SUPPORT_ZALO_PHONE}</a>
+  <button class="cskh-copy" type="button" onclick="copySupportPhone(this)">${lucide('copy')} Sao chép số Zalo</button>
+  <a class="cskh-action cskh-fb" href="${SUPPORT_FB_URL}" target="_blank" rel="noopener">${lucide('book-open')} Chat Facebook / Messenger</a>
   <div class="cskh-qr">${SUPPORT_QR_SVG}<p>Quét QR bằng điện thoại để mở Zalo BookAff<br><b>${SUPPORT_ZALO_PHONE}</b></p></div>
 </div>
-<script>(function(){window.toggleSupport=function(){var p=document.getElementById('cskh-panel');var b=document.getElementById('cskh-btn');if(!p)return;var open=p.classList.toggle('open');if(b)b.setAttribute('aria-expanded',open?'true':'false');};window.copySupportPhone=function(btn){var done=function(){var t=btn.textContent;btn.textContent='✅ Đã sao chép ${SUPPORT_ZALO_PHONE}';setTimeout(function(){btn.textContent=t;},2000);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText('${SUPPORT_ZALO_PHONE}').then(done).catch(done);}else{var i=document.createElement('input');i.value='${SUPPORT_ZALO_PHONE}';document.body.appendChild(i);i.select();try{document.execCommand('copy');}catch(e){}i.remove();done();}};document.addEventListener('click',function(e){var p=document.getElementById('cskh-panel');if(p&&p.classList.contains('open')&&e.target.closest&&!e.target.closest('#cskh-panel,#cskh-btn')){p.classList.remove('open');var b=document.getElementById('cskh-btn');if(b)b.setAttribute('aria-expanded','false');}});document.addEventListener('keydown',function(e){if(e.key==='Escape'){var p=document.getElementById('cskh-panel');if(p)p.classList.remove('open');}});})();</script>`;
+<script>(function(){window.toggleSupport=function(){var p=document.getElementById('cskh-panel');var b=document.getElementById('cskh-btn');if(!p)return;var open=p.classList.toggle('open');if(b)b.setAttribute('aria-expanded',open?'true':'false');};window.copySupportPhone=function(btn){var done=function(){var t=btn.textContent;btn.textContent='${lucide('circle-check')} Đã sao chép ${SUPPORT_ZALO_PHONE}';setTimeout(function(){btn.textContent=t;},2000);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText('${SUPPORT_ZALO_PHONE}').then(done).catch(done);}else{var i=document.createElement('input');i.value='${SUPPORT_ZALO_PHONE}';document.body.appendChild(i);i.select();try{document.execCommand('copy');}catch(e){}i.remove();done();}};document.addEventListener('click',function(e){var p=document.getElementById('cskh-panel');if(p&&p.classList.contains('open')&&e.target.closest&&!e.target.closest('#cskh-panel,#cskh-btn')){p.classList.remove('open');var b=document.getElementById('cskh-btn');if(b)b.setAttribute('aria-expanded','false');}});document.addEventListener('keydown',function(e){if(e.key==='Escape'){var p=document.getElementById('cskh-panel');if(p)p.classList.remove('open');}});})();</script>`;
 }
 function supportFooterHtml() {
-  return `<div class="footer-contact">CSKH BookAff: <a href="${SUPPORT_ZALO_URL}" target="_blank" rel="noopener">💬 Chat Zalo ${SUPPORT_ZALO_PHONE}</a> · <a href="${SUPPORT_FB_URL}" target="_blank" rel="noopener">📘 Chat Facebook / Messenger</a></div>`;
+  return `<div class="footer-contact">CSKH BookAff: <a href="${SUPPORT_ZALO_URL}" target="_blank" rel="noopener">${lucide('message-circle')} Chat Zalo ${SUPPORT_ZALO_PHONE}</a> · <a href="${SUPPORT_FB_URL}" target="_blank" rel="noopener">${lucide('book-open')} Chat Facebook / Messenger</a></div>`;
 }
 
 function sharePage(title, desc, bodyHtml, canonical, opts = {}) {
@@ -4362,6 +4575,7 @@ function sharePage(title, desc, bodyHtml, canonical, opts = {}) {
   const img = opts.image ? escHtml(opts.image) : '';
   return new Response(`<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#16181d">
 <title>${t} | BookAff</title><meta name="description" content="${d}">
 <link rel="canonical" href="${escHtml(canonical)}">
@@ -4372,7 +4586,7 @@ ${img ? `<meta property="og:image" content="${img}"><meta property="og:image:wid
 <meta name="twitter:title" content="${t} | BookAff"><meta name="twitter:description" content="${d}">
 ${opts.jsonLd ? `<script type="application/ld+json">${JSON.stringify(opts.jsonLd).replace(/</g, '\\u003c')}</script>` : ''}
 <style>
-*{box-sizing:border-box}body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;margin:0;background:#f6f7f9;color:#16181d}
+*{box-sizing:border-box}body{font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;margin:0;background:#f6f7f9;color:#16181d}
 main{max-width:820px;margin:0 auto;padding:18px 14px 40px}
 .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .logo{font-size:22px;font-weight:800;color:#16181d;text-decoration:none}.logo span{color:#fe2c55}
@@ -4494,6 +4708,24 @@ html[data-theme="dark"] .pkg-card.selected,html[data-theme="dark"] .method-card.
 html[data-theme="dark"] .method-card small{color:#9ca3af}
 html[data-theme="dark"] .ledger-row{border-top-color:#2a2e37}
 @media (max-width:640px){.pkg-grid{grid-template-columns:1fr 1fr}.method-grid{grid-template-columns:1fr}.wallet-balance b{font-size:32px}}
+
+/* He thong thiet ke: tokens + font (trang chia se) */
+:root{--brand:#FE2C55;--brand-2:#25F4EE;--ink:#111318;--muted:#6B7280;--line:#ECEDF0;--bg:#F7F7F9;--card:#FFFFFF;--success:#16A34A;--warn:#F59E0B}
+body{font-size:15px;background:var(--bg);color:var(--ink)}
+.ico{width:18px;height:18px;flex:none;vertical-align:-3px}
+.ico-star{color:var(--warn);fill:var(--warn)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04)}
+h1{font-size:26px;font-weight:700}h2{font-size:22px;font-weight:700;display:flex;align-items:center;gap:8px}
+h2 .ico{width:22px;height:22px;color:var(--brand)}
+.badge{border-radius:999px;display:inline-flex;align-items:center;gap:4px;font-weight:600}
+.badge .ico{width:14px;height:14px}
+a{color:#C9184A}
+a.btn{background:var(--brand);border-radius:12px;box-shadow:0 4px 14px rgba(254,44,85,.25)}
+a.btn.ghost{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+.price{color:var(--brand)}
+.stat{border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.item{border-top:1px solid var(--line)}
+.pkg{border:1px solid var(--line);border-radius:12px;background:var(--bg)}
 ${SUPPORT_CSS}</style></head><body><main>
 <div class="topbar"><a class="logo" href="/">Book<span>Aff</span></a><a href="/">← Về trang chủ</a></div>
 <div class="card">${bodyHtml}</div>
@@ -4563,7 +4795,7 @@ async function shareRoute(req, env, url) {
     const stats = await ratingStats(env, u.id);
     const role = u.role === 'koc' ? 'KOC' : 'Nhà bán hàng';
     const isKoc = u.role === 'koc';
-    const desc = [role + (u.niche ? ' ' + u.niche : ''), u.area ? 'tại ' + u.area : '', u.followers ? u.followers.toLocaleString('vi-VN') + ' follower' : '', stats.rating ? '⭐ ' + stats.rating + ' (' + stats.feedback_count + ' feedback)' : '', u.accepts_live ? (u.source_label ? 'Có hoạt động live (theo kênh)' : 'Nhận livestream') : '', u.source_label ? 'Hồ sơ tham khảo — chưa đăng ký trên BookAff' : ''].filter(Boolean).join(' · ') + ' — kết nối trên BookAff';
+    const desc = [role + (u.niche ? ' ' + u.niche : ''), u.area ? 'tại ' + u.area : '', u.followers ? u.followers.toLocaleString('vi-VN') + ' follower' : '', stats.rating ? '' + stats.rating + ' (' + stats.feedback_count + ' feedback)' : '', u.accepts_live ? (u.source_label ? 'Có hoạt động live (theo kênh)' : 'Nhận livestream') : '', u.source_label ? 'Hồ sơ tham khảo — chưa đăng ký trên BookAff' : ''].filter(Boolean).join(' · ') + ' — kết nối trên BookAff';
     const packages = isKoc ? (await env.DB.prepare('SELECT * FROM koc_packages WHERE user_id=? ORDER BY id').bind(u.id).all()).results : [];
     let availability = [];
     if (isKoc) { try { availability = await availabilityFor(env, u.id, 12); } catch (e) {} }
@@ -4576,7 +4808,7 @@ async function shareRoute(req, env, url) {
        WHERE f.to_user=? AND COALESCE(f.hidden,0)=0
        AND (SELECT COUNT(*) FROM feedbacks f2 WHERE f2.collab_id=f.collab_id AND COALESCE(f2.hidden,0)=0) >= 2
        ORDER BY f.id DESC LIMIT 10`).bind(u.id).all()).results;
-    const pkgKind = { video: '🎬 Video review', live: '🔴 Ca livestream', combo: '📦 Combo', khac: '✨ Khác' };
+    const pkgKind = { video: lucide('clapperboard') + ' Video review', live: lucide('radio') + ' Ca livestream', combo: lucide('package') + ' Combo', khac: lucide('sparkles') + ' Khác' };
     const cover = u.cover_key ? origin + '/img/' + u.cover_key : '';
     const avatar = u.avatar_key ? origin + '/img/' + u.avatar_key : '';
     const tt = tiktokUrl(u.tiktok);
@@ -4586,13 +4818,13 @@ async function shareRoute(req, env, url) {
       <div class="body">
       ${avatar ? `<img class="avatar" src="${escHtml(avatar)}" alt="${escHtml(u.name)}">` : `<div class="avatar">${initial}</div>`}
       <h1>${escHtml(u.name)}</h1>
-      <p><span class="badge">${role}</span>${u.verified ? '<span class="badge green">✓ Đã xác thực</span>' : ''}${isKoc && u.accepts_live ? (u.source_label ? '<span class="badge amber">Có hoạt động live (theo kênh)</span>' : '<span class="badge green">🔴 Nhận livestream</span>') : ''}${u.source_label ? '<span class="badge amber">Hồ sơ tham khảo — chưa đăng ký trên BookAff</span>' : '<span class="badge gray">Đã đăng ký BookAff</span>'}</p>
-      ${[u.niche ? 'Ngành: ' + u.niche : '', u.niche_secondary ? 'Ngành phụ: ' + u.niche_secondary : '', u.area ? '📍 ' + u.area : '', u.tiktok ? 'TikTok: ' + u.tiktok : ''].filter(Boolean).length ? '<p class="muted">' + escHtml([u.niche ? 'Ngành: ' + u.niche : '', u.niche_secondary ? 'Ngành phụ: ' + u.niche_secondary : '', u.area ? '📍 ' + u.area : '', u.tiktok ? 'TikTok: ' + u.tiktok : ''].filter(Boolean).join(' · ')) + '</p>' : ''}
+      <p><span class="badge">${role}</span>${u.verified ? '<span class="badge green">' + lucide('check') + ' Đã xác thực</span>' : ''}${isKoc && u.accepts_live ? (u.source_label ? '<span class="badge amber">Có hoạt động live (theo kênh)</span>' : '<span class="badge green">' + lucide('radio') + ' Nhận livestream</span>') : ''}${u.source_label ? '<span class="badge amber">Hồ sơ tham khảo — chưa đăng ký trên BookAff</span>' : '<span class="badge gray">Đã đăng ký BookAff</span>'}</p>
+      ${[u.niche ? 'Ngành: ' + u.niche : '', u.niche_secondary ? 'Ngành phụ: ' + u.niche_secondary : '', u.area ? u.area : '', u.tiktok ? 'TikTok: ' + u.tiktok : ''].filter(Boolean).length ? '<p class="muted">' + escHtml([u.niche ? 'Ngành: ' + u.niche : '', u.niche_secondary ? 'Ngành phụ: ' + u.niche_secondary : '', u.area ? u.area : '', u.tiktok ? 'TikTok: ' + u.tiktok : ''].filter(Boolean).join(' · ')) + '</p>' : ''}
       <div class="stats">
         ${u.followers ? '<div class="stat"><b>' + u.followers.toLocaleString('vi-VN') + '</b><span>Follower</span></div>' : ''}
         ${u.avg_views ? '<div class="stat"><b>' + u.avg_views.toLocaleString('vi-VN') + '</b><span>View trung bình</span></div>' : ''}
         ${u.gmv ? '<div class="stat"><b>' + u.gmv.toLocaleString('vi-VN') + 'đ</b><span>GMV</span></div>' : ''}
-        ${stats.rating ? '<div class="stat"><b>⭐ ' + stats.rating + '</b><span>' + stats.feedback_count + ' feedback' + (stats.want_again_pct != null ? ' · ' + stats.want_again_pct + '% hợp tác lại' : '') + '</span></div>' : ''}
+        ${stats.rating ? '<div class="stat"><b>' + lucide('star') + ' ' + stats.rating + '</b><span>' + stats.feedback_count + ' feedback' + (stats.want_again_pct != null ? ' · ' + stats.want_again_pct + '% hợp tác lại' : '') + '</span></div>' : ''}
         ${perf && (perf.confirmed_videos || perf.confirmed_orders) ? `<div class="stat"><b>${perf.confirmed_orders.toLocaleString('vi-VN')} đơn</b><span>Hiệu quả đã xác nhận · ${perf.confirmed_videos} video</span></div>` : ''}
         ${!isKoc ? `<div class="stat"><b>${products.length}</b><span>Sản phẩm đang đăng</span></div><div class="stat"><b>${jobs.length}</b><span>Job live</span></div>` : ''}
       </div>
@@ -4600,19 +4832,19 @@ async function shareRoute(req, env, url) {
       ${!isKoc && (u.default_commission || u.default_ads || u.policy_note) ? '<h2>Chính sách hợp tác mặc định</h2>' + ((u.default_commission || u.default_ads) ? '<p>' + [u.default_commission ? 'Hoa hồng: <b>' + u.default_commission + '%</b>' : '', u.default_ads ? 'Ads: <b>' + u.default_ads + '%</b>' : ''].filter(Boolean).join(' · ') + '</p>' : '') + (u.policy_note ? '<p>' + escHtml(u.policy_note).replace(/\n/g, '<br>') + '</p>' : '') : ''}
       ${u.bio ? '<h2>Giới thiệu</h2><p>' + escHtml(u.bio).replace(/\n/g, '<br>') + '</p>' : ''}
       ${u.source_label ? '<p class="muted">Hồ sơ cộng đồng tổng hợp từ nguồn công khai, chưa đăng ký BookAff — thông tin chưa xác thực.' + (u.zalo ? ' Có SĐT/Zalo tự ghi trong bài gốc — đăng nhập nhà bán hàng trên BookAff để xem.' : ' Không hiển thị liên hệ.') + ' Chủ kênh có thể nhận hồ sơ trên BookAff.</p>' : ''}
-      ${availability.length ? '<h2>🗓️ Lịch trống nhận live</h2><p>' + availability.map(a => '<span class="badge green">' + escHtml(a.date.split('-').reverse().join('/')) + ' · ' + escHtml(a.slot_label || a.slot) + '</span>').join(' ') + '</p>' : ''}
-      ${packages.length ? '<h2>Gói dịch vụ</h2>' + packages.map(pk => `<div class="pkg">${pkgKind[pk.kind] || '✨'} <b>${escHtml(pk.title)}</b> — <span class="price">${(pk.price || 0).toLocaleString('vi-VN')}đ</span>${pk.delivery_days ? ' · giao ' + pk.delivery_days + ' ngày' : ''}${pk.description ? '<br><span class="muted">' + escHtml(pk.description) + '</span>' : ''}</div>`).join('') : ''}
-      ${contents.length ? '<h2>Thư viện video</h2>' + contents.slice(0, 12).map(c => `<div class="item">🎬 <a href="${escHtml(safeUrl(c.video_url))}" rel="noopener" target="_blank">${escHtml(c.title || c.video_url)}</a> <span class="badge gray">${escHtml(c.source || '')}</span>${c.product_name ? '<br><span class="muted">' + escHtml(c.product_name) + '</span>' : ''}${c.rights_note ? '<br><span class="muted">Quyền dùng nội dung: ' + escHtml(c.rights_note) + '</span>' : ''}</div>`).join('') : ''}
+      ${availability.length ? '<h2>' + lucide('calendar') + ' Lịch trống nhận live</h2><p>' + availability.map(a => '<span class="badge green">' + escHtml(a.date.split('-').reverse().join('/')) + ' · ' + escHtml(a.slot_label || a.slot) + '</span>').join(' ') + '</p>' : ''}
+      ${packages.length ? '<h2>Gói dịch vụ</h2>' + packages.map(pk => `<div class="pkg">${pkgKind[pk.kind] || ''} <b>${escHtml(pk.title)}</b> — <span class="price">${(pk.price || 0).toLocaleString('vi-VN')}đ</span>${pk.delivery_days ? ' · giao ' + pk.delivery_days + ' ngày' : ''}${pk.description ? '<br><span class="muted">' + escHtml(pk.description) + '</span>' : ''}</div>`).join('') : ''}
+      ${contents.length ? '<h2>Thư viện video</h2>' + contents.slice(0, 12).map(c => `<div class="item">${lucide('clapperboard')} <a href="${escHtml(safeUrl(c.video_url))}" rel="noopener" target="_blank">${escHtml(c.title || c.video_url)}</a> <span class="badge gray">${escHtml(c.source || '')}</span>${c.product_name ? '<br><span class="muted">' + escHtml(c.product_name) + '</span>' : ''}${c.rights_note ? '<br><span class="muted">Quyền dùng nội dung: ' + escHtml(c.rights_note) + '</span>' : ''}</div>`).join('') : ''}
       ${products.length ? '<h2>Sản phẩm đang tuyển KOC</h2>' + products.map(pr => `<div class="item"><a href="/p/${pr.id}"><b>${escHtml(pr.name)}</b></a> <span class="badge">${escHtml(SEASONS[pr.season] || pr.season)}</span><br><span class="muted">${escHtml(pr.category || '')} · Hoa hồng <b>${pr.commission}%</b> · Ads <b>${pr.ads_percent || 0}%</b>${pr.status === 'closed' ? ' · Đã đóng' : ''}</span></div>`).join('') : ''}
-      ${jobs.length ? '<h2>Job live của shop</h2>' + jobs.map(j => `<div class="item">🔴 <a href="/j/${j.id}"><b>${escHtml(j.title)}</b></a><br><span class="muted">${escHtml(j.category || '')}${j.live_at ? ' · ' + escHtml(fmtLiveAt(j.live_at)) : ''}${j.fee ? ' · Cát-xê ' + j.fee.toLocaleString('vi-VN') + 'đ' : ''}${j.status === 'closed' ? ' · Đã đóng' : ''}</span></div>`).join('') : ''}
-      ${feedbacks.length ? '<h2>Feedback từ đối tác đã hợp tác thật</h2>' + feedbacks.map(f => `<div class="item"><span class="badge green">Đã hợp tác thật</span> <b>${escHtml(f.from_name)}</b><br>${escHtml(f.comment || '')}<br><span class="muted">Muốn hợp tác lại: ${f.want_again ? 'Có' : 'Không'}</span>${f.reply ? '<br>💬 <b>Phản hồi:</b> ' + escHtml(f.reply) : ''}</div>`).join('') : ''}
+      ${jobs.length ? '<h2>Job live của shop</h2>' + jobs.map(j => `<div class="item">${lucide('radio')} <a href="/j/${j.id}"><b>${escHtml(j.title)}</b></a><br><span class="muted">${escHtml(j.category || '')}${j.live_at ? ' · ' + escHtml(fmtLiveAt(j.live_at)) : ''}${j.fee ? ' · Cát-xê ' + j.fee.toLocaleString('vi-VN') + 'đ' : ''}${j.status === 'closed' ? ' · Đã đóng' : ''}</span></div>`).join('') : ''}
+      ${feedbacks.length ? '<h2>Feedback từ đối tác đã hợp tác thật</h2>' + feedbacks.map(f => `<div class="item"><span class="badge green">Đã hợp tác thật</span> <b>${escHtml(f.from_name)}</b><br>${escHtml(f.comment || '')}<br><span class="muted">Muốn hợp tác lại: ${f.want_again ? 'Có' : 'Không'}</span>${f.reply ? '<br>' + lucide('message-circle') + ' <b>Phản hồi:</b> ' + escHtml(f.reply) : ''}</div>`).join('') : ''}
       <div class="cta">
         <a class="btn" href="/?tab=${isKoc ? 'koc' : 'sellers'}">${u.source_label ? 'Mở BookAff để kết nối' : (isKoc ? 'Mời KOC này hợp tác trên BookAff' : 'Xem shop trên BookAff')}</a>
         ${tt ? `<a class="btn ghost" href="${escHtml(tt)}" rel="noopener" target="_blank">Xem TikTok</a>` : ''}
         ${safeUrl(u.source_url) ? `<a class="btn ghost" href="${escHtml(safeUrl(u.source_url))}" rel="noopener" target="_blank">Xem nguồn gốc</a>` : ''}
         <a class="btn ghost" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(origin + '/u/' + id)}" rel="noopener" target="_blank">Chia sẻ Facebook</a>
         <a class="btn ghost" href="https://zalo.me/share?url=${encodeURIComponent(origin + '/u/' + id)}" rel="noopener" target="_blank">Chia sẻ Zalo</a>
-        <a class="btn ghost" href="#" onclick="window.print();return false">🖨️ In / lưu PDF hồ sơ</a>
+        <a class="btn ghost" href="#" onclick="window.print();return false">${lucide('printer')} In / lưu PDF hồ sơ</a>
       </div>
       <div style="text-align:center;margin-top:22px">
         <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(origin + '/u/' + id)}" alt="Mã QR hồ sơ BookAff" width="180" height="180" loading="lazy">
@@ -4631,7 +4863,7 @@ async function shareRoute(req, env, url) {
     return sharePage(pr.name, desc,
       `<div class="body" style="padding-top:22px">${pr.image_key ? '<img src="' + escHtml(origin + '/img/' + pr.image_key) + '" alt="" style="width:100%;max-height:340px;object-fit:cover;border-radius:12px;margin-bottom:14px">' : ''}<h1>${escHtml(pr.name)} <span class="badge">${escHtml(SEASONS[pr.season] || pr.season)}</span>${pr.source_label ? ' <span class="badge amber">Cơ hội cộng đồng — chưa xác thực</span>' : ''}${isOldPost(pr.created_at) ? ' <span class="badge gray">Bài đã quá 30 ngày</span>' : ''}</h1>
        <p class="muted">${escHtml([canonCategory(pr.category) === 'Khác' ? '' : canonCategory(pr.category), 'Nhà bán hàng: ' + (pr.brand_name || String(pr.seller_name || '').replace(/^\[Cộng đồng\]\s*/, 'Cộng đồng '))].filter(Boolean).join(' · '))}</p>
-       ${pr.price || pr.commission || pr.ads_percent || pr.free_sample ? '<p>' + [pr.price ? 'Giá: <b>' + pr.price.toLocaleString('vi-VN') + 'đ</b>' : '', pr.commission ? 'Hoa hồng: <b>' + pr.commission + '%</b>' : '', pr.ads_percent ? 'Ads: <b>' + pr.ads_percent + '%</b>' : '', pr.free_sample ? '✅ Mẫu miễn phí' : ''].filter(Boolean).join(' · ') + '</p>' : ''}
+       ${pr.price || pr.commission || pr.ads_percent || pr.free_sample ? '<p>' + [pr.price ? 'Giá: <b>' + pr.price.toLocaleString('vi-VN') + 'đ</b>' : '', pr.commission ? 'Hoa hồng: <b>' + pr.commission + '%</b>' : '', pr.ads_percent ? 'Ads: <b>' + pr.ads_percent + '%</b>' : '', pr.free_sample ? 'Mẫu miễn phí' : ''].filter(Boolean).join(' · ') + '</p>' : ''}
        <p>${escHtml(pr.description || '')}</p>
        <div class="cta">${pr.source_url ? '<a class="btn" href="' + escHtml(safeUrl(pr.source_url)) + '" rel="noopener" target="_blank">Xem bài gốc để liên hệ</a>' : '<a class="btn" href="/?tab=products">Đăng ký review trên BookAff</a>'}<a class="btn ghost" href="/?tab=products">Xem cơ hội khác trên BookAff</a></div></div>`,
       origin + '/p/' + id, { image: pr.image_key ? origin + '/img/' + pr.image_key : origin + '/og/p/' + id + '.svg' });
@@ -4640,7 +4872,7 @@ async function shareRoute(req, env, url) {
   if (!j) return new Response('Không tìm thấy job live', { status: 404 });
   const desc = `Job live ${j.category || ''}${j.fee ? ' · Cát-xê ' + j.fee.toLocaleString('vi-VN') + 'đ' : ''}${j.commission ? ' · Hoa hồng ' + j.commission + '%' : ''} trên BookAff`;
   return sharePage(j.title, desc,
-    `<div class="body" style="padding-top:22px"><h1>🔴 ${escHtml(j.title)} <span class="badge">${escHtml(canonCategory(j.category) === 'Khác' ? 'Job Live' : canonCategory(j.category))}</span>${j.source_label ? ' <span class="badge amber">Job cộng đồng — chưa xác thực</span>' : ''}${isOldPost(j.created_at) ? ' <span class="badge gray">Bài đã quá 30 ngày</span>' : ''}</h1>
+    `<div class="body" style="padding-top:22px"><h1>${lucide('radio')} ${escHtml(j.title)} <span class="badge">${escHtml(canonCategory(j.category) === 'Khác' ? 'Job Live' : canonCategory(j.category))}</span>${j.source_label ? ' <span class="badge amber">Job cộng đồng — chưa xác thực</span>' : ''}${isOldPost(j.created_at) ? ' <span class="badge gray">Bài đã quá 30 ngày</span>' : ''}</h1>
      <p class="muted">Nhà bán hàng: <b>${escHtml(String(j.seller_name || '').replace(/^\[Cộng đồng\]\s*/, 'Cộng đồng '))}</b>${j.location ? ' · ' + escHtml(j.location) : ''}${j.live_at ? ' · ' + escHtml(j.live_at) : ''}</p>
      <p>${j.fee ? 'Cát-xê: <b>' + j.fee.toLocaleString('vi-VN') + 'đ</b>' : ''}${j.commission ? ' · Hoa hồng live: <b>' + j.commission + '%</b>' : ''}</p>
      <p>${escHtml(j.description || j.requirements || '')}</p>
@@ -4702,6 +4934,7 @@ function swRoute() {
 function page() {
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
 <title>BookAff — Kết nối Nhà bán hàng & KOC TikTok</title>
 <meta name="description" content="BookAff kết nối nhà bán hàng TikTok Shop với KOC affiliate: sản phẩm % hoa hồng + % ads theo mùa, job live, feedback 2 chiều.">
 <meta property="og:title" content="BookAff — Kết nối Nhà bán hàng & KOC TikTok">
@@ -4716,7 +4949,7 @@ function page() {
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%2316181d'/%3E%3Ctext x='50' y='68' font-size='58' font-family='Arial' font-weight='bold' fill='%23fe2c55' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
-body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;margin:0;background:#f4f5f8;color:#16181d;line-height:1.5;padding-bottom:96px}
+body{font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;margin:0;background:#f4f5f8;color:#16181d;line-height:1.5;padding-bottom:96px}
 header{background:#16181d;color:#fff;padding:14px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
 header h1{font-size:26px;margin:0;letter-spacing:-.5px} header h1 span{color:#fe2c55}
 #head-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}
@@ -4973,27 +5206,150 @@ html[data-theme="dark"] .pkg-card.selected,html[data-theme="dark"] .method-card.
 html[data-theme="dark"] .method-card small{color:#9ca3af}
 html[data-theme="dark"] .ledger-row{border-top-color:#2a2e37}
 @media (max-width:640px){.pkg-grid{grid-template-columns:1fr 1fr}.method-grid{grid-template-columns:1fr}.wallet-balance b{font-size:32px}}
+
+/* ===== He thong thiet ke BookAff (dot 1/2/5): tokens, Be Vietnam Pro, Lucide, the san pham ===== */
+:root{--brand:#FE2C55;--brand-2:#25F4EE;--ink:#111318;--muted:#6B7280;--line:#ECEDF0;--bg:#F7F7F9;--card:#FFFFFF;--success:#16A34A;--warn:#F59E0B;
+  --brand-soft:#FFE4EA;--brand-ink:#C9184A;--shadow-card:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04);
+  --shadow-hover:0 2px 4px rgba(0,0,0,.06),0 10px 28px rgba(0,0,0,.10)}
+html[data-theme="dark"]{--bg:#0F1115;--card:#171A21;--ink:#F3F4F6;--muted:#9CA3AF;--line:#262B36;--brand-soft:#3B0A1E;--brand-ink:#FDA4AF;
+  --shadow-card:0 1px 2px rgba(0,0,0,.35),0 4px 16px rgba(0,0,0,.35);--shadow-hover:0 2px 4px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.5)}
+body{font-size:15px;background:var(--bg);color:var(--ink)}
+main{padding:24px 20px}
+main h2{font-size:22px;font-weight:700}
+main h3{font-size:18px;font-weight:600}
+.hero h2{font-size:32px;font-weight:700}
+.hero{border-radius:16px;padding:32px}
+.ico{width:18px;height:18px;flex:none;vertical-align:-3px}
+.ico-star{color:var(--warn);fill:var(--warn)}
+.ico-fill{fill:currentColor}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;background:var(--brand);
+  box-shadow:0 4px 14px rgba(254,44,85,.25);transition:transform .2s,box-shadow .2s,filter .2s,background .2s,color .2s,border-color .2s}
+button:hover{box-shadow:0 7px 18px rgba(254,44,85,.32)}
+.btn-xl{border-radius:12px}
+button.ghost{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+button.ghost:hover{border-color:var(--brand);color:var(--brand-ink);box-shadow:var(--shadow-card)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(254,44,85,.45);outline-offset:2px}
+a{color:var(--brand-ink)}
+html[data-theme="dark"] a{color:#FDA4AF}
+nav{background:var(--card);border-bottom:1px solid var(--line)}
+nav button{background:transparent;color:var(--muted);border-radius:999px}
+nav button:hover{background:var(--brand-soft);color:var(--brand-ink)}
+nav button.active{background:var(--brand);color:#fff;box-shadow:0 4px 12px rgba(254,44,85,.3)}
+.filters button{background:var(--card);color:var(--muted);border:1.5px solid var(--line)}
+.filters button.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+.chip{background:var(--card);border:1.5px solid var(--line);color:var(--ink)}
+.chip:hover{border-color:var(--brand);color:var(--brand-ink)}
+.card,.form,.qa-card,.mini-card,.pkg-card,.method-card{background:var(--card);color:var(--ink);border:1px solid var(--line);
+  border-radius:16px;box-shadow:var(--shadow-card);transition:transform .2s,box-shadow .2s,border-color .2s}
+.card{padding:16px}
+.card:hover,.mini-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-hover)}
+.card h3,.card h4,.mini-card b{font-size:16px;font-weight:600;line-height:1.35}
+.mini-card{padding:16px}
+.mini-card small{color:var(--muted)}
+.badge{border-radius:999px;background:var(--brand-soft);color:var(--brand-ink);font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.badge .ico{width:14px;height:14px;vertical-align:-2px}
+.badge-gray{background:#F3F4F6;color:#4B5563}
+.badge-free{background:#DCFCE7;color:#15803D}
+.badge-tet{background:#FEF3C7;color:#92400E}
+.badge-comm{background:var(--brand);color:#fff;font-size:13px;font-weight:700;padding:5px 12px}
+html[data-theme="dark"] .badge-gray{background:#23262E;color:#D1D5DB}
+html[data-theme="dark"] .badge-free{background:#12261A;color:#4ADE80}
+html[data-theme="dark"] .badge-tet{background:#2A2118;color:#FBBF24}
+html[data-theme="dark"] .badge-comm{background:var(--brand);color:#fff}
+.muted{color:var(--muted)}
+input,select,textarea{border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+input[type=checkbox]{accent-color:var(--brand)}
+.grid{gap:16px}
+.curated-sec{margin:32px 0}
+.curated-head h3{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:700}
+.curated-head h3 .ico{width:22px;height:22px;color:var(--brand)}
+.qa-card .qa-ico{display:inline-flex;color:var(--brand)}
+.qa-card .qa-ico .ico{width:26px;height:26px}
+.empty-state .empty-ico{color:var(--muted)}
+.empty-state .empty-ico .ico{width:44px;height:44px}
+.method-card .method-ico{display:inline-flex;color:var(--brand)}
+.method-card .method-ico .ico{width:32px;height:32px}
+.pkg-card.selected,.method-card.selected{border-color:var(--brand);background:var(--brand-soft)}
+.seller-box{background:var(--bg);border:1px solid var(--line);border-radius:12px}
+.gs-group{color:var(--brand-ink);display:flex;align-items:center;gap:6px}
+.gs-item{background:var(--card);color:var(--ink)}
+.gs-item:hover,.gs-item.active{background:var(--brand-soft)}
+#gs-results{background:var(--card);color:var(--ink)}
+.filters{background:rgba(247,247,249,.96)}
+html[data-theme="dark"] body{background:var(--bg);color:var(--ink)}
+html[data-theme="dark"] nav{background:var(--card);border-bottom-color:var(--line)}
+html[data-theme="dark"] nav button,html[data-theme="dark"] .filters button{background:transparent;color:var(--muted)}
+html[data-theme="dark"] nav button:hover{background:var(--brand-soft);color:var(--brand-ink)}
+html[data-theme="dark"] nav button.active{background:var(--brand);color:#fff}
+html[data-theme="dark"] .card,html[data-theme="dark"] .form,html[data-theme="dark"] .modal,html[data-theme="dark"] .qa-card,
+html[data-theme="dark"] .mini-card,html[data-theme="dark"] .pkg-card,html[data-theme="dark"] .method-card{background:var(--card);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .mini-card b{color:var(--ink)}
+html[data-theme="dark"] button.ghost,html[data-theme="dark"] .chip{background:var(--card);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#1E222B;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .filters{background:rgba(15,17,21,.96)}
+html[data-theme="dark"] #bottom-nav{background:var(--card);border-top-color:var(--line)}
+html[data-theme="dark"] #bottom-nav button{color:var(--muted)}
+html[data-theme="dark"] #bottom-nav button.active{background:var(--brand-soft);color:var(--brand-ink)}
+html[data-theme="dark"] #gs-results,html[data-theme="dark"] .gs-item{background:var(--card);color:var(--ink)}
+html[data-theme="dark"] .seller-box{background:#1E222B;border-color:var(--line)}
+/* The san pham (muc 5) */
+.grid-products{grid-template-columns:1fr}
+@media (min-width:641px){.grid-products{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1025px){.grid-products{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.p-card{display:flex;flex-direction:column;gap:12px}
+.p-top{display:flex;gap:12px;align-items:flex-start}
+.p-thumb{width:96px;height:96px;aspect-ratio:1/1;object-fit:cover;border-radius:12px;flex:none;background:var(--line)}
+.p-thumb-letter{display:flex;align-items:center;justify-content:center;color:#fff;font-size:40px;font-weight:700}
+.p-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.p-brand{font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-title{margin:0;font-size:16px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.p-badges{display:flex;flex-wrap:wrap;gap:6px}
+.p-when{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:4px}
+.p-when .ico{width:14px;height:14px}
+.p-foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.p-unverified{font-size:12.5px;color:var(--muted)}
+.p-actions{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
+.p-detail{min-height:48px;padding:12px 20px;font-size:15px;font-weight:700;border-radius:12px}
+.icon-btn{width:44px;height:44px;min-height:44px;padding:0;border-radius:12px}
+.icon-btn .ico{width:20px;height:20px}
+.icon-btn.is-fav{color:var(--brand);border-color:var(--brand)}
+.p-report{text-align:right}
+.p-report .btn-sm{min-height:36px}
+.mini-row .p-card{height:100%}
+@media (max-width:640px){
+  .hero{padding:24px 16px}.hero h2{font-size:26px}
+  main{padding:16px 12px calc(84px + env(safe-area-inset-bottom))}
+  main h2{font-size:22px}
+  .p-thumb{width:84px;height:84px}
+  .p-detail{min-height:48px;flex:none}
+  .card .actions{display:flex;flex-wrap:wrap}
+  #bottom-nav button .ico{width:22px;height:22px}
+  #bottom-nav button.active{color:var(--brand);background:var(--brand-soft)}
+  .mini-row .p-thumb{width:64px;height:64px}
+  .mini-row .p-detail{padding:12px 14px}
+}
+@media (prefers-reduced-motion:reduce){.card,.mini-card,button{transition:none}.card:hover,.mini-card:hover,button:hover{transform:none}}
 ${SUPPORT_CSS}</style></head><body>
-<header><h1>Book<span>Aff</span></h1><button id="theme-toggle" class="ghost btn-sm" onclick="toggleTheme()" aria-label="Đổi giao diện sáng/tối">🌙 Tối</button><div id="head-actions"></div></header>
+<header><h1>Book<span>Aff</span></h1><button id="theme-toggle" class="ghost btn-sm" onclick="toggleTheme()" aria-label="Đổi giao diện sáng/tối">${lucide('moon')} Tối</button><div id="head-actions"></div></header>
 <nav>
-  <button data-tab="products" onclick="setTab('products')">Sản phẩm</button>
-  <button data-tab="koc" onclick="setTab('koc')">KOC</button>
-  <button data-tab="sellers" onclick="setTab('sellers')">Nhà bán hàng</button>
-  <button data-tab="live" onclick="setTab('live')">🔴 Job Live</button>
-  <button data-tab="wallet" id="wallet-nav" style="display:none" onclick="setTab('wallet')">💳 Ví & Nạp tiền</button>
-  <button data-tab="dashboard" onclick="setTab('dashboard')">Khu vực của tôi</button>
-  <button data-tab="messages" onclick="setTab('messages')">💬 Tin nhắn</button>
-  <button data-tab="notifications" onclick="setTab('notifications')">🔔 Thông báo</button>
-  <button data-tab="faq" onclick="setTab('faq')">Hỏi đáp</button>
-  <button data-tab="admin" id="admin-nav" style="display:none" onclick="setTab('admin')">🛡️ Quản trị</button>
+  <button data-tab="products" onclick="setTab('products')">${lucide('shopping-bag')} Sản phẩm</button>
+  <button data-tab="koc" onclick="setTab('koc')">${lucide('users')} KOC</button>
+  <button data-tab="sellers" onclick="setTab('sellers')">${lucide('store')} Nhà bán hàng</button>
+  <button data-tab="live" onclick="setTab('live')">${lucide('radio')} Job Live</button>
+  <button data-tab="wallet" id="wallet-nav" style="display:none" onclick="setTab('wallet')">${lucide('wallet')} Ví & Nạp tiền</button>
+  <button data-tab="dashboard" onclick="setTab('dashboard')">${lucide('user')} Khu vực của tôi</button>
+  <button data-tab="messages" onclick="setTab('messages')">${lucide('message-circle')} Tin nhắn</button>
+  <button data-tab="notifications" onclick="setTab('notifications')">${lucide('bell')} Thông báo</button>
+  <button data-tab="faq" onclick="setTab('faq')">${lucide('circle-help')} Hỏi đáp</button>
+  <button data-tab="admin" id="admin-nav" style="display:none" onclick="setTab('admin')">${lucide('shield')} Quản trị</button>
 </nav>
 <main>
-  <div class="hero"><span class="hero-badge">🔴 Sàn kết nối affiliate TikTok</span>
+  <div class="hero"><span class="hero-badge">${lucide('radio')} Sàn kết nối affiliate TikTok</span>
   <h2>Kết nối Nhà bán hàng ↔ KOC TikTok Affiliate</h2>
   <p>Nhà bán hàng đăng sản phẩm theo mùa với % hoa hồng + % ads rõ ràng, đăng job livestream. KOC đăng ký review, hai bên hợp tác trực tiếp và feedback kín 2 chiều sau khi hoàn thành.</p>
   <div id="site-stats"></div>
   <div id="hero-actions"></div>
-  <div class="gs-wrap"><label class="gs-label" for="global-search">🔍 Tìm nhanh KOC, sản phẩm, job live</label>
+  <div class="gs-wrap"><label class="gs-label" for="global-search">${lucide('search')} Tìm nhanh KOC, sản phẩm, job live</label>
   <input id="global-search" type="search" autocomplete="off" placeholder="Ví dụ: mỹ phẩm, hoodie, live online... (Ctrl+K)"
     oninput="onGlobalSearch(this)" onkeydown="onGlobalSearchKey(event)" aria-label="Tìm kiếm toàn cục">
   <div id="gs-results" style="display:none"></div></div></div>
@@ -5003,14 +5359,14 @@ ${SUPPORT_CSS}</style></head><body>
 </main>
 <footer>BookAff — sàn kết nối Nhà bán hàng ↔ KOC TikTok Affiliate · feedback kín 2 chiều · Bấm <span class="kbd">/</span> hoặc <span class="kbd">Ctrl</span>+<span class="kbd">K</span> để tìm kiếm nhanh${supportFooterHtml()}</footer>
 <nav id="bottom-nav" aria-label="Điều hướng chính">
-  <button data-tab="products" onclick="setTab('products')"><span>🛍️</span>Sản phẩm</button>
-  <button data-tab="koc" onclick="setTab('koc')"><span>🎬</span>KOC</button>
-  <button data-tab="live" onclick="setTab('live')"><span>🔴</span>Job Live</button>
-  <button data-tab="wallet" id="wallet-bottom" style="display:none" onclick="setTab('wallet')"><span>💳</span>Ví tiền</button>
-  <button data-tab="dashboard" onclick="setTab('dashboard')"><span>👤</span>Của tôi</button>
+  <button data-tab="products" onclick="setTab('products')"><span>${lucide('shopping-bag')}</span>Sản phẩm</button>
+  <button data-tab="koc" onclick="setTab('koc')"><span>${lucide('users')}</span>KOC</button>
+  <button data-tab="live" onclick="setTab('live')"><span>${lucide('radio')}</span>Job Live</button>
+  <button data-tab="wallet" id="wallet-bottom" style="display:none" onclick="setTab('wallet')"><span>${lucide('wallet')}</span>Ví tiền</button>
+  <button data-tab="dashboard" onclick="setTab('dashboard')"><span>${lucide('user')}</span>Của tôi</button>
 </nav>
 <div id="fab"></div>
-<button id="back-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="Cuộn lên đầu trang">↑</button>
+<button id="back-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="Cuộn lên đầu trang">${lucide('arrow-up')}</button>
 ${supportWidgetHtml()}
 <div id="modal-root"></div><div id="toast-root" aria-live="polite"></div>
 <script>(${clientApp.toString()})();</script>
