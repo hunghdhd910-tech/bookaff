@@ -232,6 +232,8 @@ const LUCIDE_PATHS = {
     'book-open': '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
     'link': '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     'log-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+    'layout-grid': '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    'ellipsis': '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
     'store': '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2 2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/>'
   };
 function lucide(name, cls) {
@@ -2821,6 +2823,8 @@ function clientApp() {
     'book-open': '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
     'link': '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     'log-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+    'layout-grid': '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    'ellipsis': '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
     'store': '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2 2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/>'
   };
   function icon(name, cls) {
@@ -2988,22 +2992,22 @@ function clientApp() {
   };
   function syncThemeBtn() {
     const b = document.getElementById('theme-toggle');
-    if (b) b.innerHTML = document.documentElement.dataset.theme === 'dark' ? icon('sun') + ' Sáng' : icon('moon') + ' Tối';
+    if (b) b.innerHTML = document.documentElement.dataset.theme === 'dark' ? icon('sun') + ' Đổi giao diện: Sáng' : icon('moon') + ' Đổi giao diện: Tối';
   }
   window.goSearchResult = idx => {
     const r = (window.__gsResults || [])[idx]; if (!r) return;
-    hideGlobalSearch();
+    hideGlobalSearch(); hideGlobalSearch('header-gs-results');
     if (r.type === 'koc') { userQ = r.name; tab = 'koc'; }
     else if (r.type === 'product') { productQ = r.name; tab = 'products'; }
     else { liveQ = r.name; tab = 'live'; }
     render().then(() => { const m = document.getElementById('main'); if (m) m.scrollIntoView({ behavior: 'smooth' }); });
   };
-  function hideGlobalSearch() { const box = document.getElementById('gs-results'); if (box) { box.innerHTML = ''; box.style.display = 'none'; } }
+  function hideGlobalSearch(id) { const box = document.getElementById(id || 'gs-results'); if (box) { box.innerHTML = ''; box.style.display = 'none'; } }
   let gsTimer = null, gsActive = -1;
-  window.onGlobalSearch = input => {
+  window.onGlobalSearch = (input, boxId) => {
     clearTimeout(gsTimer);
     const q = input.value.trim();
-    if (q.length < 2) { hideGlobalSearch(); return; }
+    if (q.length < 2) { hideGlobalSearch(boxId); return; }
     gsTimer = setTimeout(async () => {
       try {
         const d = await api('/api/search?q=' + encodeURIComponent(q));
@@ -3021,16 +3025,16 @@ function clientApp() {
           return `<button type="button" class="gs-item" data-gs="${idx}" onclick="goSearchResult(${idx})"><b>${esc(name)}</b><small>${sub}</small></button>`;
         }).join('')).join('');
         window.__gsResults = flat; gsActive = -1;
-        const box = document.getElementById('gs-results');
+        const box = document.getElementById(boxId || 'gs-results');
         if (!box) return;
         box.innerHTML = html || '<div class="gs-empty">Không tìm thấy KOC, sản phẩm hay job live nào khớp “' + esc(q) + '”.</div>';
         box.style.display = 'block';
-      } catch (e) { hideGlobalSearch(); }
+      } catch (e) { hideGlobalSearch(boxId); }
     }, 250);
   };
-  window.onGlobalSearchKey = ev => {
-    const items = [...document.querySelectorAll('#gs-results .gs-item')];
-    if (ev.key === 'Escape') { hideGlobalSearch(); ev.target.blur(); return; }
+  window.onGlobalSearchKey = (ev, boxId) => {
+    const items = [...document.querySelectorAll('#' + (boxId || 'gs-results') + ' .gs-item')];
+    if (ev.key === 'Escape') { hideGlobalSearch(boxId); ev.target.blur(); return; }
     if (!items.length) return;
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
       ev.preventDefault();
@@ -3048,6 +3052,86 @@ function clientApp() {
     else { liveFilter = true; userSort = 'followers'; tab = 'koc'; }
     render().then(() => { const m = document.getElementById('main'); if (m) m.scrollIntoView({ behavior: 'smooth' }); });
   };
+
+  window.toggleMoreMenu = ev => {
+    if (ev) ev.stopPropagation();
+    const m = document.getElementById('more-menu'); if (!m) return;
+    const open = m.classList.toggle('open');
+    const b = document.getElementById('more-btn'); if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  window.closeMoreMenu = () => { const m = document.getElementById('more-menu'); if (m) m.classList.remove('open'); };
+  window.menuGo = t => { closeMoreMenu(); setTab(t); };
+  let filterMeta = { categories: [], niches: [] };
+  window.setProductSort = v => { productSort = v; render(); };
+  window.toggleFreeSample = () => { productFreeSample = !productFreeSample; render(); };
+  window.toggleComm10 = () => { productCommMin = productCommMin === '10' ? '' : '10'; if (productCommMin) productSort = 'commission'; render(); };
+  window.setLiveOnline = v => { liveOnline = v; render(); };
+  window.setLiveSort = v => { liveSort = v; render(); };
+  window.setUserSort = v => { userSort = v; render(); };
+  window.setUserNiche = v => { userNiche = v; render(); };
+  window.toggleMinFollowers = v => { userMinFollowers = userMinFollowers === v ? '' : v; if (userMinFollowers) userSort = 'followers'; render(); };
+  window.openFilterSheet = kind => {
+    const root = document.getElementById('modal-root'); if (!root) return;
+    let fields = '';
+    if (kind === 'products') fields = `
+      <label>Từ khóa<input name="q" value="${esc(productQ)}" placeholder="Tìm sản phẩm/ngành..."></label>
+      <label>Mùa<select name="season"><option value="">Tất cả mùa</option>${Object.entries(seasons).map(([k, v]) => `<option value="${k}" ${seasonFilter === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label>Ngành<select name="category"><option value="">Tất cả ngành</option>${filterMeta.categories.map(c => `<option ${categoryFilter === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label>Hoa hồng từ %<input name="comm" type="number" min="0" max="100" value="${esc(productCommMin)}"></label>
+      <label class="check-row"><input type="checkbox" name="free" ${productFreeSample ? 'checked' : ''}> Chỉ sản phẩm có mẫu miễn phí</label>
+      <label>Sắp xếp<select name="sort">
+        <option value="newest" ${productSort === 'newest' ? 'selected' : ''}>Mới nhất</option>
+        <option value="commission" ${productSort === 'commission' ? 'selected' : ''}>Hoa hồng cao</option>
+        <option value="ads" ${productSort === 'ads' ? 'selected' : ''}>% Ads cao</option>
+        <option value="sold" ${productSort === 'sold' ? 'selected' : ''}>Đã bán nhiều</option>
+        <option value="price_asc" ${productSort === 'price_asc' ? 'selected' : ''}>Giá thấp đến cao</option>
+        <option value="price_desc" ${productSort === 'price_desc' ? 'selected' : ''}>Giá cao đến thấp</option></select></label>`;
+    else if (kind === 'live') fields = `
+      <label>Từ khóa<input name="q" value="${esc(liveQ)}" placeholder="Tìm job/ngành/địa điểm..."></label>
+      <label>Ngành<select name="category"><option value="">Tất cả ngành</option>${filterMeta.categories.map(c => `<option ${liveCategoryFilter === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label>Hình thức<select name="online"><option value="">Online + tại shop</option>
+        <option value="1" ${liveOnline === '1' ? 'selected' : ''}>Chỉ live online</option>
+        <option value="0" ${liveOnline === '0' ? 'selected' : ''}>Chỉ live tại shop</option></select></label>
+      <label>Sắp xếp<select name="sort">
+        <option value="upcoming" ${liveSort === 'upcoming' ? 'selected' : ''}>Sắp diễn ra</option>
+        <option value="fee" ${liveSort === 'fee' ? 'selected' : ''}>Cát-xê cao</option>
+        <option value="commission" ${liveSort === 'commission' ? 'selected' : ''}>Hoa hồng cao</option>
+        <option value="newest" ${liveSort === 'newest' ? 'selected' : ''}>Mới nhất</option></select></label>`;
+    else fields = `
+      <label>Từ khóa<input name="q" value="${esc(userQ)}" placeholder="Tìm tên/TikTok/ngành..."></label>
+      <label>Ngành<select name="niche"><option value="">Tất cả ngành</option>${filterMeta.niches.map(n => `<option ${userNiche === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <label>Follower từ<input name="minf" type="number" min="0" value="${esc(userMinFollowers)}"></label>
+      ${tab === 'koc' ? `<label>Trống lịch ngày<input name="avail" type="date" value="${esc(userAvailDate)}"></label>
+      <label class="check-row"><input type="checkbox" name="live" ${liveFilter ? 'checked' : ''}> Chỉ KOC nhận live</label>` : ''}
+      <label>Sắp xếp<select name="sort">
+        <option value="newest" ${userSort === 'newest' ? 'selected' : ''}>Mới nhất</option>
+        <option value="followers" ${userSort === 'followers' ? 'selected' : ''}>Follower cao</option>
+        <option value="gmv" ${userSort === 'gmv' ? 'selected' : ''}>GMV cao</option>
+        <option value="views" ${userSort === 'views' ? 'selected' : ''}>View cao</option>
+        <option value="rating" ${userSort === 'rating' ? 'selected' : ''}>Đánh giá cao</option>
+        <option value="performance" ${userSort === 'performance' ? 'selected' : ''}>Hiệu quả đã xác nhận</option></select></label>`;
+    root.innerHTML = `<div class="modal-back" onclick="if(event.target===this)closeQuickView()"><div class="modal filter-sheet" role="dialog" aria-modal="true" aria-label="Bộ lọc">
+      <div class="sheet-head"><h3>${icon('sliders-horizontal')} Bộ lọc</h3>
+      <button class="ghost icon-btn" onclick="closeQuickView()" aria-label="Đóng bộ lọc">${icon('x')}</button></div>
+      <form class="sheet-form" onsubmit="return applyFilterSheet(event,'${kind}')">${fields}
+        <button class="btn-xl btn-block" type="submit">Áp dụng bộ lọc</button>
+        <button class="ghost btn-block" type="button" onclick="clearFilters('${kind}')">${icon('rotate-ccw')} Xóa lọc</button>
+      </form></div></div>`;
+  };
+  window.applyFilterSheet = (ev, kind) => {
+    ev.preventDefault();
+    const f = Object.fromEntries(new FormData(ev.target));
+    if (kind === 'products') { productQ = f.q || ''; seasonFilter = f.season || ''; categoryFilter = f.category || ''; productCommMin = f.comm || ''; productFreeSample = !!f.free; productSort = f.sort || 'newest'; }
+    else if (kind === 'live') { liveQ = f.q || ''; liveCategoryFilter = f.category || ''; liveOnline = f.online || ''; liveSort = f.sort || 'upcoming'; }
+    else { userQ = f.q || ''; userNiche = f.niche || ''; userMinFollowers = f.minf || ''; userAvailDate = f.avail || ''; liveFilter = !!f.live; userSort = f.sort || 'newest'; }
+    closeQuickView(); render(); return false;
+  };
+  window.clearFilters = kind => {
+    if (kind === 'products') { productQ = ''; seasonFilter = ''; categoryFilter = ''; productCommMin = ''; productFreeSample = false; productSort = 'newest'; }
+    else if (kind === 'live') { liveQ = ''; liveCategoryFilter = ''; liveOnline = ''; liveSort = 'upcoming'; }
+    else { userQ = ''; userNiche = ''; userMinFollowers = ''; userAvailDate = ''; liveFilter = false; userSort = 'newest'; }
+    closeQuickView(); render();
+  };
   async function loadHomeCurated() {
     const el = document.getElementById('home-curated'); if (!el) return;
     try {
@@ -3055,7 +3139,7 @@ function clientApp() {
       const joinFacts = arr => arr.filter(Boolean).join(' · ');
       const mini = (href, title, sub, badge, media, note, actions) => `<div class="mini-card"><a class="mini-main" href="${href}">${media || ''}${badge ? `<span class="badge">${badge}</span>` : ''}<b>${esc(title)}</b>${sub ? `<small>${sub}</small>` : ''}${note ? `<span class="mini-note">${note}</span>` : ''}</a>${actions ? `<div class="mini-actions">${actions}</div>` : ''}</div>`;
       const sec = (title, cards, kind, btn) => cards.length
-        ? `<section class="curated-sec"><div class="curated-head"><h3>${title}</h3><button class="btn-xl" onclick="seeAllCurated('${kind}')">${btn} ${icon('arrow-right')}</button></div><div class="mini-row">${cards.join('')}</div></section>` : '';
+        ? `<section class="curated-sec"><div class="curated-head"><h3>${title}</h3><button class="see-all" onclick="seeAllCurated('${kind}')">${btn} ${icon('arrow-right')}</button></div><div class="mini-row">${cards.join('')}</div></section>` : '';
       const secProducts = sec(icon('percent') + ' Sản phẩm hoa hồng cao', (d.top_products || []).map(p => productCard(p)), 'products', 'Xem tất cả sản phẩm');
       const secJobs = sec(icon('radio') + (d.jobs_have_time ? ' Job live sắp diễn ra' : ' Job live mới nhất'), (d.jobs || []).map(j => mini('/j/' + j.id, j.title,
           esc(joinFacts([canonCat(j.category), j.online ? 'Online' : (j.location ? j.location : ''), j.live_at ? new Date(j.live_at).toLocaleString('vi-VN') + (liveCountdown(j) ? ' · ' + liveCountdown(j) : '') : '', relDate(j.created_at)])),
@@ -3560,9 +3644,15 @@ function clientApp() {
   };
   if (!window.__bookaffChrome) {
     window.__bookaffChrome = true;
+    document.addEventListener('click', e => {
+      const wrap = document.querySelector('.more-wrap');
+      if (wrap && !wrap.contains(e.target)) closeMoreMenu();
+      const acct = document.querySelector('.account-chip');
+      if (acct && acct.contains(e.target)) return;
+    });
     document.addEventListener('keydown', e => {
       const tag = (e.target && e.target.tagName) || '';
-      if (e.key === 'Escape') closeQuickView();
+      if (e.key === 'Escape') { closeQuickView(); closeMoreMenu(); }
       if ((e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(tag)) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
         e.preventDefault();
         const input = document.getElementById('global-search') || document.querySelector('#main form.filters input[name=q]') || document.querySelector('#main input');
@@ -3577,13 +3667,28 @@ function clientApp() {
   async function render() {
     const head = $('#head-actions');
     head.innerHTML = me
-      ? `${me.role === 'seller' ? '<button class="btn-xl" onclick="goPost(\'product\')">' + icon('plus') + ' Đăng sản phẩm</button>' : ''}
-         <span>${esc(me.name)} (${me.role === 'seller' ? 'Nhà bán hàng' : 'KOC'})</span>
-         <button class="ghost" onclick="setTab('wallet')">${icon('coins')} <b>${fmt(me.credits)} credit</b></button>
-         <button class="btn-xl" onclick="setTab('wallet')">${icon('wallet')} Nạp tiền</button>
-         <button class="ghost" onclick="showProfile()">${icon('user')} Hồ sơ của tôi</button>
-         <button class="ghost btn-sm" onclick="logout()">Đăng xuất</button>`
-      : `<button class="ghost" onclick="showRolePicker()">${icon('shuffle')} Đổi vai trò</button> <button class="ghost" onclick="showAuth('login')">Đăng nhập</button> <button class="btn-xl" onclick="showAuth('register')">${icon('rocket')} Đăng ký miễn phí</button>`;
+      ? `${me.role === 'seller' ? '<button class="btn-post-head" onclick="goPost(\'product\')">' + icon('plus') + ' Đăng sản phẩm</button>' : ''}
+         <button class="ghost credits-head" onclick="setTab('wallet')" aria-label="Ví credit">${icon('coins')} <b>${fmt(me.credits)}</b></button>
+         <button class="account-chip" onclick="toggleMoreMenu(event)" aria-label="Menu tài khoản">${avatarHtml(me.avatar_url, me.name, me.niche, 36)}<span class="account-name">${esc(me.name)}</span>${icon('chevron-down')}</button>`
+      : `<span class="guest-actions"><button class="ghost btn-login-head" onclick="showAuth('login')">Đăng nhập</button> <button class="btn-register-head" onclick="showAuth('register')">Đăng ký</button></span>`;
+    const more = document.getElementById('more-menu');
+    if (more) more.innerHTML = `
+      ${me ? `<div class="more-user">${avatarHtml(me.avatar_url, me.name, me.niche, 40)}<div><b>${esc(me.name)}</b><small>${me.role === 'seller' ? 'Nhà bán hàng' : 'KOC'} · ${fmt(me.credits)} credit</small></div></div>
+      <button class="more-item" onclick="closeMoreMenu();showProfile()">${icon('user')} Hồ sơ của tôi</button>
+      <button class="more-item" data-tab="dashboard" onclick="menuGo('dashboard')">${icon('layout-grid')} Khu vực của tôi</button>
+      <button class="more-item" data-tab="wallet" id="wallet-nav" onclick="menuGo('wallet')">${icon('wallet')} Ví & Nạp tiền</button>
+      ${me.role === 'seller' ? `<button class="more-item" onclick="closeMoreMenu();goPost('product')">${icon('plus')} Đăng sản phẩm</button>
+      <button class="more-item" onclick="closeMoreMenu();goPost('live')">${icon('radio')} Đăng job live</button>` : ''}
+      ${me.is_admin ? `<button class="more-item" data-tab="admin" id="admin-nav" onclick="menuGo('admin')">${icon('shield')} Quản trị</button>` : ''}`
+      : `<button class="more-item more-guest-auth" onclick="closeMoreMenu();showAuth('login')">${icon('log-in')} Đăng nhập</button>
+      <button class="more-item more-guest-auth" onclick="closeMoreMenu();showAuth('register')">${icon('user-plus')} Đăng ký miễn phí</button>
+      <button class="more-item" onclick="closeMoreMenu();showRolePicker()">${icon('shuffle')} Đổi vai trò</button>`}
+      <button class="more-item" data-tab="sellers" onclick="menuGo('sellers')">${icon('store')} Nhà bán hàng</button>
+      <button class="more-item" data-tab="messages" onclick="menuGo('messages')">${icon('message-circle')} Tin nhắn</button>
+      <button class="more-item" data-tab="notifications" onclick="menuGo('notifications')">${icon('bell')} Thông báo</button>
+      <button class="more-item" data-tab="faq" onclick="menuGo('faq')">${icon('circle-help')} Hỏi đáp</button>
+      <button class="more-item" id="theme-toggle" onclick="toggleTheme()" aria-label="Đổi giao diện sáng/tối">${icon('moon')} Đổi giao diện: Tối</button>
+      ${me ? `<button class="more-item" onclick="closeMoreMenu();logout()">${icon('log-out')} Đăng xuất</button>` : ''}`;
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     updateChrome();
     const adminNav = document.getElementById('admin-nav');
@@ -3601,33 +3706,34 @@ function clientApp() {
         if (productQ) qs.set('q', productQ); if (productSort) qs.set('sort', productSort);
         if (productCommMin) qs.set('commission_min', productCommMin); if (productFreeSample) qs.set('free_sample', '1');
         const data = await api('/api/products?' + qs);
+        filterMeta.categories = data.categories || [];
         main.innerHTML = `<h2>Sản phẩm</h2>
-          <div class="filters">
-            <button class="${!seasonFilter ? 'active' : ''}" onclick="setSeason('')">Tất cả mùa</button>
-            ${Object.entries(seasons).map(([k, v]) => `<button class="${seasonFilter === k ? 'active' : ''}" onclick="setSeason('${k}')">${v}</button>`).join('')}
-            <select onchange="setCategory(this.value)"><option value="">Tất cả ngành</option>
+          <form class="filter-search" onsubmit="return setProductSearch(event)">
+            <span class="filter-search-ico">${icon('search')}</span>
+            <input name="q" type="search" placeholder="Tìm sản phẩm, ngành, brand..." value="${esc(productQ)}" aria-label="Tìm sản phẩm">
+            <input type="hidden" name="comm" value="${esc(productCommMin)}">
+            <input type="hidden" name="sort" value="${esc(productSort)}">
+            ${productFreeSample ? '<input type="hidden" name="free" value="1">' : ''}
+            <button type="submit">Tìm</button>
+          </form>
+          <div class="filter-bar" role="group" aria-label="Bộ lọc sản phẩm">
+            <button class="chip chip-filter-btn" onclick="openFilterSheet('products')">${icon('sliders-horizontal')} Bộ lọc</button>
+            <button class="chip ${!seasonFilter ? 'active' : ''}" onclick="setSeason('')">Tất cả mùa</button>
+            ${Object.entries(seasons).map(([k, v]) => `<button class="chip ${seasonFilter === k ? 'active' : ''}" onclick="setSeason('${k}')">${v}</button>`).join('')}
+            <select class="chip-select ${categoryFilter ? 'active' : ''}" onchange="setCategory(this.value)" aria-label="Ngành"><option value="">Tất cả ngành</option>
             ${data.categories.map(c => `<option ${categoryFilter === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-          </div>
-          <form class="filters" onsubmit="return setProductSearch(event)">
-            <input name="q" placeholder="Tìm sản phẩm/ngành..." value="${esc(productQ)}">
-            <input name="comm" type="number" min="0" max="100" placeholder="Hoa hồng từ %" value="${esc(productCommMin)}" style="width:130px">
-            <label><input type="checkbox" name="free" ${productFreeSample ? 'checked' : ''}> Mẫu miễn phí</label>
-            <select name="sort">
+            <button class="chip ${productFreeSample ? 'active' : ''}" onclick="toggleFreeSample()" aria-pressed="${productFreeSample}">${icon('gift')} Mẫu free</button>
+            <button class="chip ${productCommMin === '10' ? 'active' : ''}" onclick="toggleComm10()" aria-pressed="${productCommMin === '10'}">${icon('percent')} Hoa hồng từ 10%</button>
+            <select class="chip-select" onchange="setProductSort(this.value)" aria-label="Sắp xếp">
               <option value="newest" ${productSort === 'newest' ? 'selected' : ''}>Mới nhất</option>
               <option value="commission" ${productSort === 'commission' ? 'selected' : ''}>Hoa hồng cao</option>
               <option value="ads" ${productSort === 'ads' ? 'selected' : ''}>% Ads cao</option>
               <option value="sold" ${productSort === 'sold' ? 'selected' : ''}>Đã bán nhiều</option>
-              <option value="price_asc" ${productSort === 'price_asc' ? 'selected' : ''}>Giá thấp ${icon('arrow-right')} cao</option>
-              <option value="price_desc" ${productSort === 'price_desc' ? 'selected' : ''}>Giá cao ${icon('arrow-right')} thấp</option>
-            </select><button>Tìm / Lọc</button>
-          </form>
-          ${me ? '<button class="ghost" onclick="saveCurrentSearch()">' + icon('save') + ' Lưu tìm kiếm này</button>' : ''}
-          <div class="chip-row">
-            <button class="chip" onclick="quickProductChip('comm10')">${icon('banknote')} Hoa hồng từ 10%</button>
-            <button class="chip" onclick="quickProductChip('free')">${icon('gift')} Có mẫu miễn phí</button>
-            <button class="chip" onclick="quickProductChip('winter')">${icon('snowflake')} Mùa đông</button>
-            <button class="chip" onclick="quickProductChip('summer')">${icon('sun')} Mùa hè</button>
-            <button class="chip" onclick="quickProductChip('reset')">${icon('rotate-ccw')} Bỏ lọc nhanh</button>
+              <option value="price_asc" ${productSort === 'price_asc' ? 'selected' : ''}>Giá thấp đến cao</option>
+              <option value="price_desc" ${productSort === 'price_desc' ? 'selected' : ''}>Giá cao đến thấp</option>
+            </select>
+            ${me ? '<button class="chip" onclick="saveCurrentSearch()">' + icon('save') + ' Lưu tìm kiếm</button>' : ''}
+            <span class="filter-count">${fmt(data.total ?? data.products.length)} kết quả</span>
           </div>
           ${me && me.role === 'seller' ? '<button class="btn-xl btn-block" onclick="showProductForm()">' + icon('plus') + ' Đăng sản phẩm tuyển KOC — hiện ngay, không chờ duyệt</button><div id="product-form"></div>' : (!me ? '<button class="btn-xl btn-block" onclick="showAuth(\'register\',\'seller\')">' + icon('shopping-bag') + ' Tôi là nhà bán hàng — đăng sản phẩm tuyển KOC</button>' : '')}
           <div class="grid grid-products" id="list-grid">${data.products.map(productCard).join('') || '<div class="card empty-state"><div class="empty-ico">' + icon('shopping-bag') + '</div><h3>Chưa có sản phẩm nào</h3><p class="muted">Nhà bán hàng hãy đăng sản phẩm đầu tiên kèm % hoa hồng và % ads để KOC đăng ký review.</p>' + (me ? '' : '<button onclick="showAuth(\'register\',\'seller\')">Đăng ký nhà bán hàng</button>') + '</div>'}</div>
@@ -3636,27 +3742,31 @@ function clientApp() {
         const qs = new URLSearchParams(); if (liveCategoryFilter) qs.set('category', liveCategoryFilter);
         if (liveQ) qs.set('q', liveQ); if (liveSort) qs.set('sort', liveSort); if (liveOnline !== '') qs.set('online', liveOnline);
         const data = await api('/api/live-jobs?' + qs);
+        filterMeta.categories = data.categories || [];
         main.innerHTML = `<h2>${icon('radio')} Job Live</h2>
           <p class="muted">Nhà bán hàng đăng job livestream, KOC nhận live ứng tuyển. Duyệt xong hai bên hợp tác và feedback 2 chiều như sản phẩm.</p>
-          <div class="filters"><select onchange="setLiveCategory(this.value)"><option value="">Tất cả ngành</option>
-          ${data.categories.map(c => `<option ${liveCategoryFilter === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-          <form class="filters" onsubmit="return setLiveSearch(event)">
-            <input name="q" placeholder="Tìm job/ngành/địa điểm..." value="${esc(liveQ)}">
-            <select name="online"><option value="">Online + tại shop</option>
-              <option value="1" ${liveOnline === '1' ? 'selected' : ''}>Chỉ live online</option>
-              <option value="0" ${liveOnline === '0' ? 'selected' : ''}>Chỉ live tại shop</option></select>
-            <select name="sort"><option value="upcoming" ${liveSort === 'upcoming' ? 'selected' : ''}>Sắp diễn ra</option>
+          <form class="filter-search" onsubmit="return setLiveSearch(event)">
+            <span class="filter-search-ico">${icon('search')}</span>
+            <input name="q" type="search" placeholder="Tìm job, ngành, địa điểm..." value="${esc(liveQ)}" aria-label="Tìm job live">
+            <input type="hidden" name="online" value="${esc(liveOnline)}">
+            <input type="hidden" name="sort" value="${esc(liveSort)}">
+            <button type="submit">Tìm</button>
+          </form>
+          <div class="filter-bar" role="group" aria-label="Bộ lọc job live">
+            <button class="chip chip-filter-btn" onclick="openFilterSheet('live')">${icon('sliders-horizontal')} Bộ lọc</button>
+            <button class="chip ${liveOnline === '' ? 'active' : ''}" onclick="setLiveOnline('')">Tất cả</button>
+            <button class="chip ${liveOnline === '1' ? 'active' : ''}" onclick="setLiveOnline('1')">${icon('globe')} Live online</button>
+            <button class="chip ${liveOnline === '0' ? 'active' : ''}" onclick="setLiveOnline('0')">${icon('map-pin')} Tại shop</button>
+            <select class="chip-select ${liveCategoryFilter ? 'active' : ''}" onchange="setLiveCategory(this.value)" aria-label="Ngành"><option value="">Tất cả ngành</option>
+            ${data.categories.map(c => `<option ${liveCategoryFilter === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+            <button class="chip ${liveSort === 'fee' ? 'active' : ''}" onclick="setLiveSort('fee')">${icon('banknote')} Cát-xê cao</button>
+            <select class="chip-select" onchange="setLiveSort(this.value)" aria-label="Sắp xếp">
+              <option value="upcoming" ${liveSort === 'upcoming' ? 'selected' : ''}>Sắp diễn ra</option>
               <option value="fee" ${liveSort === 'fee' ? 'selected' : ''}>Cát-xê cao</option>
               <option value="commission" ${liveSort === 'commission' ? 'selected' : ''}>Hoa hồng cao</option>
               <option value="newest" ${liveSort === 'newest' ? 'selected' : ''}>Mới nhất</option></select>
-            <button>Tìm / Lọc</button>
-          </form>
-          ${me ? '<button class="ghost" onclick="saveCurrentSearch()">' + icon('save') + ' Lưu tìm kiếm này</button>' : ''}
-          <div class="chip-row">
-            <button class="chip" onclick="quickLiveChip('online')">${icon('globe')} Live online tại nhà</button>
-            <button class="chip" onclick="quickLiveChip('shop')">${icon('map-pin')} Live tại shop</button>
-            <button class="chip" onclick="quickLiveChip('fee')">${icon('banknote')} Cát-xê cao nhất</button>
-            <button class="chip" onclick="quickLiveChip('reset')">${icon('rotate-ccw')} Bỏ lọc nhanh</button>
+            ${me ? '<button class="chip" onclick="saveCurrentSearch()">' + icon('save') + ' Lưu tìm kiếm</button>' : ''}
+            <span class="filter-count">${fmt(data.total ?? data.jobs.length)} kết quả</span>
           </div>
           ${me && me.role === 'seller' ? '<button class="btn-xl btn-block" onclick="showLiveForm()">' + icon('radio') + ' Đăng job live tuyển host</button><div id="live-form"></div>' : ''}
           <div class="grid" id="list-grid">${data.jobs.map(liveJobCard).join('') || '<div class="card empty-state"><div class="empty-ico">' + icon('radio') + '</div><h3>Chưa có job live nào</h3><p class="muted">Nhà bán hàng hãy đăng job live đầu tiên để tuyển host.</p></div>'}</div>
@@ -3669,31 +3779,36 @@ function clientApp() {
         if (userMinFollowers) uqs.set('min_followers', userMinFollowers); if (userNiche) uqs.set('niche', userNiche);
         if (role === 'koc' && userAvailDate) uqs.set('available_date', userAvailDate);
         const data = await api('/api/users?' + uqs);
+        filterMeta.niches = data.niches || [];
         main.innerHTML = `<h2>${role === 'koc' ? 'KOC' : 'Nhà bán hàng'} (${data.total ?? data.users.length})</h2>
-          ${role === 'koc' ? `<div class="filters">
-            <button class="${!liveFilter ? 'active' : ''}" onclick="setLiveFilter(false)">Tất cả KOC</button>
-            <button class="${liveFilter ? 'active' : ''}" onclick="setLiveFilter(true)">${icon('radio')} Chỉ KOC nhận live</button></div>` : ''}
-          <form class="filters" onsubmit="return setUserSearch(event)">
-            <input name="q" placeholder="Tìm tên/TikTok/ngành..." value="${esc(userQ)}">
-            <select name="niche"><option value="">Tất cả ngành</option>
+          <form class="filter-search" onsubmit="return setUserSearch(event)">
+            <span class="filter-search-ico">${icon('search')}</span>
+            <input name="q" type="search" placeholder="Tìm tên, TikTok, ngành..." value="${esc(userQ)}" aria-label="Tìm hồ sơ">
+            <input type="hidden" name="niche" value="${esc(userNiche)}">
+            <input type="hidden" name="minf" value="${esc(userMinFollowers)}">
+            <input type="hidden" name="sort" value="${esc(userSort)}">
+            ${role === 'koc' ? `<input type="hidden" name="avail" value="${esc(userAvailDate)}">` : ''}
+            <button type="submit">Tìm</button>
+          </form>
+          <div class="filter-bar" role="group" aria-label="Bộ lọc hồ sơ">
+            <button class="chip chip-filter-btn" onclick="openFilterSheet('users')">${icon('sliders-horizontal')} Bộ lọc</button>
+            ${role === 'koc' ? `<button class="chip ${liveFilter ? 'active' : ''}" onclick="setLiveFilter(${liveFilter ? 'false' : 'true'})" aria-pressed="${liveFilter}">${icon('radio')} Nhận live</button>` : ''}
+            <select class="chip-select ${userNiche ? 'active' : ''}" onchange="setUserNiche(this.value)" aria-label="Ngành"><option value="">Tất cả ngành</option>
               ${(data.niches || []).map(n => `<option ${userNiche === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
-            <input name="minf" type="number" min="0" placeholder="Follower từ" value="${esc(userMinFollowers)}" style="width:130px">
-            ${role === 'koc' ? `<label class="muted">Trống lịch ngày <input name="avail" type="date" value="${esc(userAvailDate)}"></label>` : ''}
-            <select name="sort"><option value="newest" ${userSort === 'newest' ? 'selected' : ''}>Mới nhất</option>
+            ${role === 'koc' ? `<button class="chip ${userMinFollowers === '100000' ? 'active' : ''}" onclick="toggleMinFollowers('100000')">${icon('users')} Từ 100K follower</button>
+            <button class="chip ${userMinFollowers === '1000000' ? 'active' : ''}" onclick="toggleMinFollowers('1000000')">${icon('star')} Từ 1 triệu follower</button>
+            <button class="chip ${userSort === 'performance' ? 'active' : ''}" onclick="setUserSort('performance')">${icon('trending-up')} Hiệu quả đã xác nhận</button>` : ''}
+            <select class="chip-select" onchange="setUserSort(this.value)" aria-label="Sắp xếp">
+              <option value="newest" ${userSort === 'newest' ? 'selected' : ''}>Mới nhất</option>
               <option value="followers" ${userSort === 'followers' ? 'selected' : ''}>Follower cao</option>
               <option value="gmv" ${userSort === 'gmv' ? 'selected' : ''}>GMV cao</option>
               <option value="views" ${userSort === 'views' ? 'selected' : ''}>View cao</option>
               <option value="rating" ${userSort === 'rating' ? 'selected' : ''}>Đánh giá cao</option>
               <option value="performance" ${userSort === 'performance' ? 'selected' : ''}>Hiệu quả đã xác nhận</option></select>
-            <button>Tìm / Lọc</button>
-          </form>
-          ${me ? '<button class="ghost" onclick="saveCurrentSearch()">' + icon('save') + ' Lưu tìm kiếm này</button> ' : ''}${role === 'koc' ? `<button class="ghost" onclick="showCompare()">${icon('scale')} So sánh KOC đã chọn (${compareList().length}/3)</button><div class="chip-row">
-            <button class="chip" onclick="quickKocChip('live')">${icon('radio')} Nhận live</button>
-            <button class="chip" onclick="quickKocChip('f100k')">${icon('users')} Follower từ 100K</button>
-            <button class="chip" onclick="quickKocChip('f1m')">${icon('star')} Follower từ 1 triệu</button>
-            <button class="chip" onclick="quickKocChip('perf')">${icon('trending-up')} Hiệu quả đã xác nhận</button>
-            <button class="chip" onclick="quickKocChip('reset')">${icon('rotate-ccw')} Bỏ lọc nhanh</button>
-          </div>` : ''}
+            ${me ? '<button class="chip" onclick="saveCurrentSearch()">' + icon('save') + ' Lưu tìm kiếm</button>' : ''}
+            ${role === 'koc' ? `<button class="chip" onclick="showCompare()">${icon('scale')} So sánh (${compareList().length}/3)</button>` : ''}
+            <span class="filter-count">${fmt(data.total ?? data.users.length)} kết quả</span>
+          </div>
           <div class="grid" id="list-grid">${data.users.map(userCard).join('') || '<div class="card empty-state"><div class="empty-ico">' + icon('search') + '</div><h3>Chưa có hồ sơ phù hợp</h3><p class="muted">Thử bỏ bớt bộ lọc, hoặc đăng ký tài khoản để xuất hiện tại đây.</p>' + (me ? '' : '<button onclick="showAuth(\'register\')">Đăng ký ngay</button>') + '</div>'}</div>
           ${loadMoreHtml('users', data, data.users.length)}`;
       } else if (tab === 'dashboard') {
@@ -4726,6 +4841,7 @@ a.btn.ghost{background:var(--card);color:var(--ink);border:1.5px solid var(--lin
 .stat{border:1px solid var(--line);border-radius:12px;background:var(--bg)}
 .item{border-top:1px solid var(--line)}
 .pkg{border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+
 ${SUPPORT_CSS}</style></head><body><main>
 <div class="topbar"><a class="logo" href="/">Book<span>Aff</span></a><a href="/">← Về trang chủ</a></div>
 <div class="card">${bodyHtml}</div>
@@ -5329,32 +5445,181 @@ html[data-theme="dark"] .seller-box{background:#1E222B;border-color:var(--line)}
   .mini-row .p-detail{padding:12px 14px}
 }
 @media (prefers-reduced-motion:reduce){.card,.mini-card,button{transition:none}.card:hover,.mini-card:hover,button:hover{transform:none}}
+/* ===== He thong thiet ke dot 3/4/6/7/8: header, hero, khoi noi bat, bo loc ===== */
+:root{--header-h:64px}
+html{scroll-padding-top:calc(var(--header-h) + 12px)}
+.site-header{position:sticky;top:0;z-index:50;padding:0;color:var(--ink);
+  background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line)}
+html[data-theme="dark"] .site-header{background:rgba(15,17,21,.88)}
+.header-inner{max-width:1140px;margin:0 auto;height:var(--header-h);padding:0 20px;
+  display:flex;align-items:center;gap:16px}
+.site-header .logo{text-decoration:none;color:var(--ink);flex:none}
+.site-header h1{font-size:24px;font-weight:700;margin:0;letter-spacing:-.5px}
+.site-header h1 span{color:var(--brand)}
+.main-nav{display:flex;align-items:center;gap:2px;padding:0;background:transparent;border:0;box-shadow:none;
+  position:static;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}
+.main-nav::-webkit-scrollbar{display:none}
+.main-nav button{position:relative;background:transparent;color:var(--muted);border-radius:0;box-shadow:none;
+  min-height:44px;padding:10px 9px;font-size:15px;font-weight:600;white-space:nowrap}
+.main-nav button:hover{background:transparent;color:var(--ink);box-shadow:none;transform:none}
+.main-nav button.active{background:transparent;color:var(--ink);box-shadow:none}
+.main-nav button.active::after{content:'';position:absolute;left:9px;right:9px;bottom:2px;height:3px;border-radius:999px;background:var(--brand)}
+html[data-theme="dark"] .main-nav{background:transparent;border-bottom:0}
+html[data-theme="dark"] .main-nav button{background:transparent;color:var(--muted)}
+html[data-theme="dark"] .main-nav button:hover{background:transparent;color:var(--ink)}
+html[data-theme="dark"] .main-nav button.active{background:transparent;color:var(--ink)}
+.header-search{position:relative;flex:0 1 240px;min-width:150px}
+.header-search-ico{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);display:inline-flex;pointer-events:none}
+.header-search input{width:100%;min-height:42px;height:42px;padding:9px 12px 9px 38px;font-size:14px;border-radius:999px;background:var(--bg)}
+.gs-results-box{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:75;background:var(--card);color:var(--ink);
+  border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.28);overflow:auto;max-height:70vh;padding:8px;text-align:left;min-width:280px}
+#head-actions{display:flex;gap:8px;align-items:center;flex:none}
+.guest-actions{display:inline-flex;gap:8px;align-items:center}
+.btn-login-head{min-height:44px;padding:10px 18px;font-size:15px}
+.btn-register-head{min-height:44px;padding:10px 20px;font-size:15px;font-weight:700;border-radius:12px}
+.btn-post-head{min-height:44px;padding:10px 18px;font-size:15px;font-weight:700}
+.credits-head{min-height:44px;padding:10px 14px;font-size:15px}
+.account-chip{background:transparent;color:var(--ink);box-shadow:none;min-height:44px;padding:4px 8px;border-radius:999px;font-size:15px;font-weight:600}
+.account-chip:hover{background:var(--brand-soft);box-shadow:none;transform:none}
+.account-name{max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more-wrap{position:relative;flex:none}
+#more-btn{width:44px;height:44px}
+.more-menu{display:none;position:absolute;right:0;top:calc(100% + 10px);z-index:80;width:min(300px,calc(100vw - 24px));
+  background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;
+  box-shadow:0 20px 50px rgba(0,0,0,.28);padding:8px;flex-direction:column;gap:2px}
+.more-menu.open{display:flex}
+.more-user{display:flex;gap:12px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.more-user small{display:block;color:var(--muted);font-size:13px}
+.more-item{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;text-align:left;
+  background:transparent;color:var(--ink);box-shadow:none;min-height:44px;padding:10px 12px;
+  font-size:15px;font-weight:600;border-radius:12px}
+.more-item:hover{background:var(--brand-soft);color:var(--brand-ink);box-shadow:none;transform:none}
+.more-item.active{color:var(--brand-ink);background:var(--brand-soft)}
+.more-guest-auth{display:none}
+/* Hero (muc 4) */
+.hero{position:relative;overflow:hidden;color:#fff;
+  background:radial-gradient(560px 300px at 108% -12%,rgba(37,244,238,.30),rgba(37,244,238,0) 62%),
+  linear-gradient(125deg,#111318 0%,#3A0B1A 100%)}
+html[data-theme="dark"] .hero{background:radial-gradient(560px 300px at 108% -12%,rgba(37,244,238,.24),rgba(37,244,238,0) 62%),
+  linear-gradient(125deg,#111318 0%,#3A0B1A 100%)}
+.hero-desc-short{display:none}
+/* Khoi noi bat (muc 6) */
+.curated-head{flex-wrap:nowrap}
+.see-all{background:transparent;color:var(--brand-ink);box-shadow:none;min-height:44px;padding:10px 6px;
+  font-size:14px;font-weight:600;white-space:nowrap;border-radius:8px}
+.see-all:hover{background:transparent;color:var(--brand);box-shadow:none;transform:none;text-decoration:underline}
+.see-all .ico{width:16px;height:16px}
+.mini-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:1024px){.mini-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){
+  .mini-row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding:2px 2px 12px;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none;margin-left:-12px;margin-right:-12px;padding-left:12px;padding-right:12px}
+  .mini-row::-webkit-scrollbar{display:none}
+  .mini-row>*{flex:0 0 82%;scroll-snap-align:start}
+  .curated-sec{margin:24px 0}
+}
+/* Bo loc (muc 7) */
+.filter-search{position:relative;display:flex;gap:8px;margin:12px 0}
+.filter-search-ico{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--muted);display:inline-flex;pointer-events:none}
+.filter-search input[type=search]{flex:1;min-width:0;min-height:56px;padding:14px 16px 14px 46px;font-size:16px;border-radius:14px}
+.filter-search button{min-height:56px;padding:14px 26px;font-size:16px;flex:none}
+.filter-bar{position:sticky;top:var(--header-h);z-index:35;display:flex;align-items:center;gap:8px;
+  overflow-x:auto;scrollbar-width:none;padding:10px 2px;margin:0 0 8px;
+  background:rgba(247,247,249,.92);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.filter-bar::-webkit-scrollbar{display:none}
+html[data-theme="dark"] .filter-bar{background:rgba(15,17,21,.92)}
+.filter-bar .chip{flex:none;white-space:nowrap;min-height:44px}
+.filter-bar .chip.active{background:var(--brand);border-color:var(--brand);color:#fff}
+.chip-select{flex:none;min-height:44px;padding:10px 14px;font-size:14px;font-weight:600;border-radius:999px;
+  border:1.5px solid var(--line);background:var(--card);color:var(--ink);width:auto}
+.chip-select.active{border-color:var(--brand);color:var(--brand-ink);background:var(--brand-soft)}
+.filter-count{flex:none;color:var(--muted);font-size:13px;font-weight:600;margin-left:auto;padding-left:8px;white-space:nowrap}
+.filters{top:calc(var(--header-h) + 8px)}
+form.filters{top:calc(var(--header-h) + 64px)}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.sheet-head h3{display:flex;align-items:center;gap:8px;margin:0}
+.sheet-form{display:flex;flex-direction:column;gap:12px;margin-top:14px}
+.sheet-form label{display:flex;flex-direction:column;gap:5px;font-size:15px;font-weight:600}
+.sheet-form .check-row{flex-direction:row;align-items:center;gap:10px;min-height:44px}
+.sheet-form input,.sheet-form select{width:100%;min-height:52px}
+.sheet-form input[type=checkbox]{width:24px;min-height:24px;flex:none}
+/* Chi tiet nho (muc 8) */
+button:active,.chip:active,.see-all:active,.more-item:active{transform:scale(.985)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(254,44,85,.55);outline-offset:2px}
+@media (max-width:1100px){.account-name,.credits-head{display:none}.header-search{flex-basis:190px}}
+@media (max-width:900px){.btn-post-head{display:none}}
+@media (max-width:640px){
+  :root{--header-h:56px}
+  .header-inner{padding:0 12px;gap:10px}
+  .site-header h1{font-size:21px}
+  .main-nav{display:none}
+  .header-search{flex:1;min-width:0}
+  .header-search input{height:42px;font-size:16px;padding-left:36px}
+  .gs-results-box{position:fixed;left:12px;right:12px;top:calc(var(--header-h) + 6px);min-width:0}
+  .guest-actions{display:none}
+  .more-guest-auth{display:flex}
+  #head-actions button{min-height:44px}
+  .hero{padding:18px 16px;margin-bottom:16px}
+  .hero h2{font-size:26px;margin:6px 0 8px}
+  .hero-desc-long{display:none}
+  .hero-desc-short{display:block;font-size:15px;margin:0 0 4px}
+  .hero .hero-badge{font-size:12px;padding:4px 10px}
+  #site-stats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:14px -16px 2px;padding:0 16px 4px}
+  #site-stats::-webkit-scrollbar{display:none}
+  .stat-chip{flex:0 0 auto;min-width:104px;padding:8px 12px}
+  .stat-chip b{font-size:20px}
+  #hero-actions{gap:10px;margin-top:14px}
+  #hero-actions button{flex:1 1 100%;min-height:54px}
+  .gs-wrap{margin-top:14px}
+  .gs-label{font-size:14px;margin-bottom:6px}
+  #global-search{min-height:52px}
+  button{min-height:44px}
+  button.btn-sm{min-height:44px}
+  .p-report .btn-sm{min-height:44px}
+  #bottom-nav button{min-height:44px}
+  #bottom-nav button.active{color:var(--brand)}
+  .filter-search input[type=search]{min-height:54px}
+  .filter-search button{padding:14px 20px}
+  .modal.filter-sheet{border-radius:20px 20px 0 0}
+}
+@media (prefers-reduced-motion:reduce){.mini-row{scroll-behavior:auto}}
 ${SUPPORT_CSS}</style></head><body>
-<header><h1>Book<span>Aff</span></h1><button id="theme-toggle" class="ghost btn-sm" onclick="toggleTheme()" aria-label="Đổi giao diện sáng/tối">${lucide('moon')} Tối</button><div id="head-actions"></div></header>
-<nav>
-  <button data-tab="products" onclick="setTab('products')">${lucide('shopping-bag')} Sản phẩm</button>
-  <button data-tab="koc" onclick="setTab('koc')">${lucide('users')} KOC</button>
-  <button data-tab="sellers" onclick="setTab('sellers')">${lucide('store')} Nhà bán hàng</button>
-  <button data-tab="live" onclick="setTab('live')">${lucide('radio')} Job Live</button>
-  <button data-tab="wallet" id="wallet-nav" style="display:none" onclick="setTab('wallet')">${lucide('wallet')} Ví & Nạp tiền</button>
-  <button data-tab="dashboard" onclick="setTab('dashboard')">${lucide('user')} Khu vực của tôi</button>
-  <button data-tab="messages" onclick="setTab('messages')">${lucide('message-circle')} Tin nhắn</button>
-  <button data-tab="notifications" onclick="setTab('notifications')">${lucide('bell')} Thông báo</button>
-  <button data-tab="faq" onclick="setTab('faq')">${lucide('circle-help')} Hỏi đáp</button>
-  <button data-tab="admin" id="admin-nav" style="display:none" onclick="setTab('admin')">${lucide('shield')} Quản trị</button>
-</nav>
+<header class="site-header"><div class="header-inner">
+  <a class="logo" href="/" onclick="event.preventDefault();setTab('products');window.scrollTo({top:0,behavior:'smooth'})" aria-label="BookAff trang chủ"><h1>Book<span>Aff</span></h1></a>
+  <nav class="main-nav" aria-label="Điều hướng chính">
+    <button data-tab="products" onclick="setTab('products')">${lucide('shopping-bag')} Sản phẩm</button>
+    <button data-tab="koc" onclick="setTab('koc')">${lucide('users')} KOC</button>
+    <button data-tab="sellers" onclick="setTab('sellers')">${lucide('store')} Nhà bán hàng</button>
+    <button data-tab="live" onclick="setTab('live')">${lucide('radio')} Job Live</button>
+    <button data-tab="messages" onclick="setTab('messages')">${lucide('message-circle')} Tin nhắn</button>
+    <button data-tab="notifications" onclick="setTab('notifications')">${lucide('bell')} Thông báo</button>
+  </nav>
+  <div class="header-search">
+    <span class="header-search-ico">${lucide('search')}</span>
+    <input id="header-search" type="search" autocomplete="off" placeholder="Tìm KOC, sản phẩm, job live..." aria-label="Tìm kiếm nhanh"
+      oninput="onGlobalSearch(this,'header-gs-results')" onkeydown="onGlobalSearchKey(event,'header-gs-results')">
+    <div id="header-gs-results" class="gs-results-box" style="display:none"></div>
+  </div>
+  <div id="head-actions"></div>
+  <div class="more-wrap">
+    <button id="more-btn" class="ghost icon-btn" onclick="toggleMoreMenu(event)" aria-label="Menu thêm" aria-haspopup="true" aria-expanded="false">${lucide('ellipsis')}</button>
+    <div id="more-menu" class="more-menu" role="menu"></div>
+  </div>
+</div></header>
 <main>
   <div class="hero"><span class="hero-badge">${lucide('radio')} Sàn kết nối affiliate TikTok</span>
   <h2>Kết nối Nhà bán hàng ↔ KOC TikTok Affiliate</h2>
-  <p>Nhà bán hàng đăng sản phẩm theo mùa với % hoa hồng + % ads rõ ràng, đăng job livestream. KOC đăng ký review, hai bên hợp tác trực tiếp và feedback kín 2 chiều sau khi hoàn thành.</p>
+  <p class="hero-desc-long">Nhà bán hàng đăng sản phẩm theo mùa với % hoa hồng + % ads rõ ràng, đăng job livestream. KOC đăng ký review, hai bên hợp tác trực tiếp và feedback kín 2 chiều sau khi hoàn thành.</p>
+  <p class="hero-desc-short">Sản phẩm % hoa hồng rõ ràng, job live và feedback 2 chiều cho nhà bán hàng & KOC TikTok.</p>
   <div id="site-stats"></div>
   <div id="hero-actions"></div>
   <div class="gs-wrap"><label class="gs-label" for="global-search">${lucide('search')} Tìm nhanh KOC, sản phẩm, job live</label>
   <input id="global-search" type="search" autocomplete="off" placeholder="Ví dụ: mỹ phẩm, hoodie, live online... (Ctrl+K)"
     oninput="onGlobalSearch(this)" onkeydown="onGlobalSearchKey(event)" aria-label="Tìm kiếm toàn cục">
   <div id="gs-results" style="display:none"></div></div></div>
-  <div id="quick-actions"></div>
   <div id="home-curated"></div>
+  <div id="quick-actions"></div>
   <div id="main">Đang tải...</div>
 </main>
 <footer>BookAff — sàn kết nối Nhà bán hàng ↔ KOC TikTok Affiliate · feedback kín 2 chiều · Bấm <span class="kbd">/</span> hoặc <span class="kbd">Ctrl</span>+<span class="kbd">K</span> để tìm kiếm nhanh${supportFooterHtml()}</footer>

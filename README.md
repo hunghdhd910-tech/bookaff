@@ -534,3 +534,33 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
   hero mobile gọn, mục 6 khối nổi bật cuộn ngang, mục 7 bộ lọc chip/bottom
   sheet, mục 8 chi tiết nhỏ còn lại.
 - Test: `node --test tests/*.test.mjs` gồm `tests/design-2026-12-22.test.mjs`.
+
+### Hệ thống thiết kế đợt 3/4/6/7/8 (2026-12-22)
+- Mục 3: header 1 hàng duy nhất (logo | menu dạng chữ, mục đang chọn gạch
+  dưới màu brand | ô tìm kiếm nhỏ có gợi ý | Đăng nhập nút viền | Đăng ký nút
+  brand), sticky nền trắng blur khi cuộn (dark mode nền tối blur). Đã đăng
+  nhập: avatar/menu tài khoản + credit (+ nút Đăng sản phẩm cho nhà bán trên
+  khổ rộng). Menu dấu ba chấm (icon Lucide ellipsis, khách mở được) gom Hỏi
+  đáp, Đổi vai trò, Đổi giao diện, Nhà bán hàng, Tin nhắn, Thông báo; Ví &
+  Nạp tiền chỉ render khi đã đăng nhập, Quản trị chỉ khi admin. Mobile:
+  header gọn logo + tìm kiếm + menu ba chấm (Đăng nhập/Đăng ký nằm trong
+  menu), thanh tab dưới 64px + safe-area, icon Lucide, mục đang chọn màu brand.
+- Mục 4: hero gradient `#111318` → `#3A0B1A` + vệt sáng mờ `--brand-2` ở góc
+  (radial-gradient). Mobile: tiêu đề + 1 dòng mô tả ngắn + 2 nút, giấu mô tả
+  dài, 4 ô số liệu thành 1 hàng cuộn ngang, khối nổi bật đầu tiên ngay sau
+  hero (trước quick actions) để sản phẩm đầu tiên lộ sớm.
+- Mục 6: khối nổi bật (Hoa hồng cao / Job live mới / KOC có hoạt động live)
+  cuộn ngang scroll-snap trên mobile (thẻ 82% bề ngang), lưới 2 cột tablet /
+  3 cột máy tính; tiêu đề trái, "Xem tất cả" dạng chữ nhỏ bên phải kèm icon
+  arrow-right, không còn nút to.
+- Mục 7: bộ lọc Sản phẩm/Job Live/KOC-Nhà bán: ô tìm kiếm to ở trên, hàng
+  chip cuộn ngang sticky dính dưới header (mùa, ngành, sắp xếp, mẫu free,
+  hoa hồng từ 10%, online/tại shop, nhận live, follower...) bấm lọc ngay,
+  chip đang chọn tô brand, đếm kết quả; nút "Bộ lọc" (sliders-horizontal) mở
+  bottom sheet đầy đủ bộ lọc + Áp dụng/Xóa lọc.
+- Mục 8: hover/active/focus-visible rõ ràng cho mọi nút, vùng bấm tối thiểu
+  44px trên mobile; hộp chọn vai trò giữ quy tắc cuộn >600px hoặc 10 giây /
+  bấm Đăng ký, 1 lần, không chồng modal.
+- Test: `node --test tests/*.test.mjs` gồm
+  `tests/design2-2026-12-22.test.mjs` (45/45). Kiểm tra 390/768/1280px +
+  dark mode bằng CSS/media query tĩnh (VM không có headless browser).

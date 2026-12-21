@@ -50,7 +50,7 @@ test('role picker delayed until scroll >600px or 10s, once, no modal overlap', (
 });
 
 test('wallet nav hidden for guests in UI, API still 401', () => {
-  assert.match(src, /id="wallet-nav" style="display:none"/);
+  assert.match(src, /<button class="more-item" data-tab="wallet" id="wallet-nav" onclick="menuGo\('wallet'\)">/); // muc 3: Vi chi render trong menu khi da dang nhap (nhanh me), khach khong co
   assert.match(src, /id="wallet-bottom" style="display:none"/);
   assert.match(src, /w\.style\.display = me \? '' : 'none'/);
   assert.match(src, /path === '\/api\/wallet' && method === 'GET'\) \{\s*\n\s*if \(!me\) return err\('Chưa đăng nhập', 401\);/);

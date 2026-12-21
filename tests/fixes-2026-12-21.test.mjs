@@ -26,7 +26,7 @@ test('product card compact: brand/commission/free sample/min followers, no Chua 
 });
 
 test('admin hidden in UI and guarded server-side 401/403', () => {
-  assert.match(src, /id="admin-nav" style="display:none"/);
+  assert.match(src, /me\.is_admin \? `<button class="more-item" data-tab="admin" id="admin-nav"/); // muc 3: Quan tri chi render trong menu khi admin
   assert.match(src, /adminNav\.style\.display = me && me\.is_admin \? '' : 'none'/);
   assert.match(src, /if \(!me\) return err\('Hãy đăng nhập trước', 401\);\s*\n\s*if \(!isAdminUser\(env, me\)\) return err\('Chỉ quản trị viên BookAff', 403\);/);
 });

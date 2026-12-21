@@ -50,7 +50,7 @@ test('nav + bottom nav use mapped Lucide icons', () => {
   assert.ok(src.includes("${lucide('shopping-bag')} Sản phẩm"));
   assert.ok(src.includes("${lucide('users')} KOC"));
   assert.ok(src.includes("${lucide('radio')} Job Live"));
-  assert.ok(src.includes("${lucide('wallet')} Ví & Nạp tiền"));
+  assert.ok(src.includes("${icon('wallet')} Ví & Nạp tiền")); // muc 3: Vi nam trong menu avatar/... khi da dang nhap
   assert.ok(src.includes("${lucide('message-circle')} Tin nhắn"));
   assert.ok(src.includes("${lucide('bell')} Thông báo"));
   assert.ok(src.includes("<span>${lucide('users')}</span>KOC"));
