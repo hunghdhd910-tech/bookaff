@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const src = fs.readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
-const pageHtml = src.split('function page()')[1];
+const pageHtml = src.split('function page(opts')[1];
 
 test('design tokens + typography + radius/shadow', () => {
   for (const t of ['--brand:#FE2C55', '--brand-2:#25F4EE', '--ink:#111318', '--muted:#6B7280',
@@ -51,8 +51,8 @@ test('nav + bottom nav use mapped Lucide icons', () => {
   assert.ok(src.includes("${lucide('users')} KOC"));
   assert.ok(src.includes("${lucide('radio')} Job Live"));
   assert.ok(src.includes("${icon('wallet')} Ví & Nạp tiền")); // muc 3: Vi nam trong menu avatar/... khi da dang nhap
-  assert.ok(src.includes("${lucide('message-circle')} Tin nhắn"));
-  assert.ok(src.includes("${lucide('bell')} Thông báo"));
+  assert.ok(src.includes("${icon('message-circle')} Tin nhắn")); // header icon + menu ...
+  assert.ok(src.includes("${icon('bell')} Thông báo"));
   assert.ok(src.includes("<span>${lucide('users')}</span>KOC"));
   assert.ok(src.includes("${lucide('headset')} CSKH") || src.includes("lucide('headset')"));
 });

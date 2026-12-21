@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS products (
   ads_percent REAL DEFAULT 0,
   free_sample INTEGER DEFAULT 0,
   spark INTEGER DEFAULT 0,
-  koc_needed INTEGER DEFAULT 1,
+  koc_needed INTEGER,
   min_followers INTEGER DEFAULT 0,
   sold INTEGER DEFAULT 0,
   tiktok_link TEXT DEFAULT '',

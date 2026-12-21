@@ -597,3 +597,27 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
   `tests/fixes2-2026-12-22.test.mjs`; kiểm chứng thật trên public bằng tài
   khoản nhà bán test + mốc thời gian giả lập (hỏi, gia hạn, ngừng chờ 24h,
   không trả lời ẩn, khôi phục) rồi xóa sạch dữ liệu test.
+
+## Sửa tiếp 22/12/2026 (đợt 3)
+
+- Trang /p/{id} và /j/{id} mở trực tiếp dùng chung header/menu/tab dưới/CSKH
+  của trang chính và mở hộp chi tiết như trong danh sách (badge hoa hồng/mẫu
+  free/follower/Tết, mục Yêu cầu, ước tính hoa hồng chỉ khi có giá, nút Lưu
+  cơ hội, Chia sẻ, Xem bài gốc, Đăng ký review/Ứng tuyển theo vai trò). Thẻ
+  OG riêng từng trang (og:title/description/image, twitter card, canonical);
+  ảnh thật nếu có, không thì /og/p/{id}.svg hoặc /og/j/{id}.svg.
+- Chi tiết gọn: bỏ đoạn "Thương hiệu/shop: ... Liên hệ qua bài gốc" và các
+  đoạn "chưa nêu rõ" trong mô tả, chỉ giữ "Đăng ngày dd/mm" chữ nhỏ.
+  "Số KOC cần" chỉ hiện khi bài gốc/nhà bán nêu số thật: dữ liệu cộng đồng
+  cũ bị mặc định 1 đã chuyển NULL (migration-2026-12-22-koc-needed.sql; 6 bài
+  nêu rõ số trong tiêu đề được ghi đúng số, bài nêu khoảng 100-200/200-300
+  giữ NULL), form nhà bán để trống được, API ghi NULL thay vì mặc định 1.
+- Header máy tính: Tin nhắn/Thông báo thành icon message-circle/bell có badge
+  số chưa đọc cạnh avatar, chỉ hiện khi đã đăng nhập (/api/me trả unread);
+  menu chữ không còn bị cắt ở 1280px.
+- Khối "KOC có hoạt động live" trang chủ: hồ sơ chưa đăng ký dùng ô chữ cái
+  thay ảnh đại diện thật (chỉ áp dụng khối này), khối chuyển xuống dưới danh
+  sách sản phẩm (thứ tự: sản phẩm hoa hồng cao → job live → KOC live).
+- Footer/CSKH: link Messenger dùng icon Lucide message-circle.
+- Test: `node --test tests/*.test.mjs` 56/56 gồm
+  `tests/fixes3-2026-12-22.test.mjs`.

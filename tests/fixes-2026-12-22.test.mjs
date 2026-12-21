@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const src = fs.readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
-const pageHtml = src.split('function page()')[1];
+const pageHtml = src.split('function page(opts')[1];
 
 test('batch8 CSS lives in main page: curated grid 3 cols desktop, 2 cols <=900px, normal see-all button', () => {
   assert.match(pageHtml, /\.mini-row\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
@@ -67,8 +67,7 @@ test('relative date + 30-day hide from public lists, detail keeps old label', ()
   assert.ok(src.includes('function relDate(v)'));
   assert.ok(src.includes('Bài đã quá 30 ngày'));
   assert.ok((src.match(/created_at >= datetime\('now','-30 days'\)/g) || []).length >= 6);
-  assert.ok(src.includes('isOldPost(pr.created_at)'));
-  assert.ok(src.includes('isOldPost(j.created_at)'));
+  assert.ok(src.includes('isOldClient(x)')); // modal/trang truc tiep gan nhan bai qua 30 ngay
 });
 
 test('OG image per /p /j /u with fallback SVG route', () => {
