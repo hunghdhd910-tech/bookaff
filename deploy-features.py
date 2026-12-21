@@ -34,7 +34,7 @@ def cf_execute(code: str):
 
 
 def migrate():
-    mig = (HERE / "migration-2026-12-21-features6.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features7.sql").read_text()
+    mig = (HERE / "migration-2026-12-21-features6.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features7.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features8.sql").read_text() + "\n" + (HERE / "migration-2026-12-21-features9.sql").read_text()
     lines = [l for l in mig.splitlines() if not l.strip().startswith("--")]
     stmts = [s.strip() for s in "\n".join(lines).split(";\n") if s.strip()]
     code = f"""
@@ -111,8 +111,12 @@ def smoke():
         ("/", "Xem trước thẻ sản phẩm"),
         ("/", "Nhân bản"),
         ("/api/auth/status", "google_configured"),
+        ("/", "bottom-nav"),
+        ("/", "Xem thêm"),
+        ("/", "skeleton"),
+        ("/", "viewport-fit=cover"),
         ("/manifest.webmanifest", "BookAff"),
-        ("/sw.js", "bookaff-v4"),
+        ("/sw.js", "bookaff-v6-mobile"),
         ("/robots.txt", "Sitemap:"),
         ("/sitemap.xml", "/u/"),
         ("/api/users?role=koc&sort=performance", '"users"'),

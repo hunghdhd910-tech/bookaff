@@ -326,3 +326,55 @@ BookAff, không hiển thị liên hệ Zalo; job live cộng đồng liên hệ
 - Migration `migration-2026-12-21-features7.sql` chỉ thêm cột/bảng
   (`auth_identities`, `oauth_pending`, cột auth trên users), không đụng
   dữ liệu thật. Đợt deploy này gồm luôn đợt 6 (tự sửa profile + feedback).
+
+### Tối ưu điện thoại (mobile)
+
+- **Thanh điều hướng dưới cùng** trên điện thoại (≤640px): 5 mục Sản phẩm /
+  KOC / Job Live / Tin nhắn / Của tôi, biểu tượng + chữ, vùng chạm 56px,
+  trạng thái active rõ, chừa `safe-area-inset-bottom` cho máy tai thỏ.
+  Menu ngang trên cùng ẩn trên mobile, header dính gọn.
+- **Nút chính to full-width**: đăng ký/đăng nhập Google/Facebook (62px),
+  đăng sản phẩm, ứng tuyển, gửi form; thẻ KOC/sản phẩm/job xếp **1 cột**
+  thoáng, nút hành động trong thẻ chia lưới dễ chạm, khổ ≤380px xếp 1 cột.
+- **Form nhập liệu dễ**: input chữ 16px chống iOS tự zoom, cao 52px, bàn
+  phím đúng loại (số nguyên/thập phân cho giá/%/follower, email, điện
+  thoại cho Zalo, URL cho link TikTok, search cho ô tìm kiếm), autocomplete
+  email/tên/mật khẩu.
+- **Ảnh tải nhanh**: avatar/ảnh sản phẩm `loading=lazy` + `decoding=async`,
+  kích thước cố định/tỉ lệ 16:10 chống nhảy layout; ảnh lưu R2 cache dài.
+- **Không tràn ngang, không che nội dung**: `overflow-x:hidden`, lưới
+  `minmax(0,1fr)`, chip lọc cuộn ngang, nút nổi Đăng tin nhanh và nút lên
+  đầu trang nằm trên thanh điều hướng dưới, body chừa khoảng đệm đủ.
+- **Tốc độ mạng di động**: API danh sách sản phẩm/job live gộp truy vấn
+  bulk (hết N+1), trang chủ cache stale-while-revalidate, PWA manifest +
+  service worker `bookaff-v6-mobile` cài màn hình chính vẫn hoạt động,
+  không cache API/ảnh động.
+
+### Tốc độ tải (đo thật 21/12/2026)
+
+- Trước tối ưu: trang chủ 0,46s, `/api/stats` 0,45s, `/api/users?role=koc`
+  2,13s (188KB), `/api/products` 19,09s, `/api/live-jobs` 12,41s — nguyên
+  nhân chính là truy vấn N+1 theo từng sản phẩm/job qua D1.
+- Đã gộp truy vấn bulk JOIN/GROUP BY cho products/live-jobs/users, thêm
+  index (`migration-2026-12-21-features8.sql`), **phân trang mặc định
+  24 mục/trang + nút Xem thêm** (lọc/tìm kiếm giữ nguyên, API nhận
+  `limit`/`offset`, trả `total`/`has_more`), rút gọn payload danh sách
+  (mô tả/bio cắt ngắn, chi tiết xem ở trang hồ sơ/sản phẩm).
+- **Cache danh sách công khai cho khách chưa đăng nhập**:
+  `Cache-Control: public, max-age=20, stale-while-revalidate=120` + ETag
+  (304 khi không đổi). Người đã đăng nhập luôn nhận dữ liệu tươi
+  (`no-store`) nên sản phẩm mới đăng hiện ngay với nhà bán; khách thấy
+  chậm nhất khoảng 20 giây. Trang chủ cache stale-while-revalidate,
+  khung chờ skeleton khi tải danh sách, ảnh lazy-load.
+
+## Bảo mật (rà soát theo giáo trình Cloudflare/BookMau, 21/12/2026)
+
+- Backend không tin client: user/role lấy từ phiên cookie HttpOnly+Secure+SameSite=Lax; mọi API riêng tư kiểm tra đăng nhập + role + ownership theo id (chống IDOR); đăng ký/sửa hồ sơ dùng whitelist trường, không nhận `is_admin`/`credits`/`role` từ client; giá mở liên hệ cố định phía server, trừ credit bằng UPDATE có điều kiện `credits>=giá`, UNIQUE(user_id,target_id) + hoàn credit nếu gọi song song trùng (chỉ trừ 1 lần).
+- JSON công khai dùng whitelist: không lộ email/Zalo/hash/token/credit người khác; Zalo chỉ hiện khi đã mở liên hệ/hợp tác hoặc chủ hồ sơ bật công khai.
+- SQL tham số hóa toàn bộ, sort/filter whitelist, phân trang tối đa 100, body JSON tối đa 256KB (413), validation/clamp số liệu.
+- XSS: thoát nội dung người dùng khi render, `safeUrl` chỉ nhận http/https (chặn `javascript:`); header bảo mật mọi response: HSTS, CSP (frame-ancestors none, object-src none; còn unsafe-inline cho script/style nội tuyến của Worker), nosniff, Referrer-Policy, Permissions-Policy, X-Frame-Options DENY.
+- CSRF: POST/PUT/DELETE khác Origin bị chặn 403 + SameSite=Lax; không bật CORS (chỉ cùng miền).
+- Upload ảnh: kiểm tra magic bytes thật (chặn file giả/SVG), tối đa 5MB, tên R2 ngẫu nhiên, xóa EXIF/XMP khỏi JPEG và chunk text/EXIF khỏi PNG, rate limit 40 ảnh/ngày/tài khoản.
+- Rate limit backend theo IP+tài khoản: đăng ký, đăng nhập, đăng tin, nhắn tin, ứng tuyển, mời, mở liên hệ, upload. Audit log `audit_logs` cho mở liên hệ/hoàn credit trùng, nạp credit test, kích hoạt admin, thao tác admin. Lỗi 500 trả thông báo chung, không lộ SQL/stack.
+- OAuth Google/Facebook: state chống CSRF, kiểm tra token với provider, Google bắt buộc email đã xác minh, không tự nâng admin theo email.
+- Còn thiếu/chưa làm: Argon2/bcrypt (Workers không có sẵn, đang PBKDF2-SHA256 100k vòng + salt), nén/resize ảnh phía server và xóa EXIF WebP/GIF, Turnstile khi bị bot, backup D1 định kỳ + restore thử, staging riêng, CSP bỏ unsafe-inline (cần tách JS/CSS thành file riêng), 2FA cho admin.
